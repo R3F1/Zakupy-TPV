@@ -18,7 +18,7 @@ const KLUCZ = 'ZMIEN-MNIE';
 
 const ARK = {
   Pozycje: ['id', 'kategoria', 'nazwa', 'jednostka', 'stan', 'min', 'max', 'w_drodze', 'cena', 'waluta',
-            'payment_item', 'mpk', 'link', 'aktywna', 'zmieniono'],
+            'payment_item', 'mpk', 'link', 'aktywna', 'zmieniono', 'kod'],
   Pracownicy: ['id', 'nr', 'imie', 'dzial', 'rola', 'aktywny'],
   Ruchy: ['id', 'data', 'typ', 'pracownik', 'pracownik_nr', 'pozycja_id', 'pozycja', 'ilosc', 'stan_po', 'uwagi', 'urzadzenie']
 };
