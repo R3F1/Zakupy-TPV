@@ -177,6 +177,18 @@ const INFO = window.MAGAZYN_INFO || {};
 if (SERWER) { cfg.url = SERWER; cfg.klucz = 'lokalny'; if (INFO.kiosk) cfg.urzadzenie = INFO.kiosk; }
 let Q = load(K.q, []);
 const saveCfg = () => localStorage.setItem(K.cfg, JSON.stringify(cfg));
+// Jednorazowa konfiguracja z linku: kiosk.html#u=<ID wdrożenia lub URL /exec>&k=<klucz>&n=<nazwa kiosku>
+(function () {
+  if (SERWER || !location.hash) return;
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (!h.get('u') || !h.get('k')) return;
+  const u = h.get('u');
+  cfg.url = /^https:/.test(u) ? u : 'https://script.google.com/macros/s/' + u + '/exec';
+  cfg.klucz = h.get('k');
+  if (h.get('n')) cfg.urzadzenie = h.get('n');
+  localStorage.setItem('mgz_cfg', JSON.stringify(cfg));
+  history.replaceState(null, '', location.pathname);
+})();
 const saveD = () => { localStorage.setItem(K.data, JSON.stringify(D)); localStorage.setItem(K.q, JSON.stringify(Q)); };
 const online = () => !!(cfg.url && cfg.klucz);
 
