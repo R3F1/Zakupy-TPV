@@ -424,7 +424,7 @@ E.start = () => {
   h += `<div class="grid big">
     <button class="tile main" data-a="nav" data-v="stany"><span class="ico">${ic('list')}</span><span>Stany magazynowe<small>${aktywne().length} pozycji</small></span></button>
     <button class="tile main ${braki ? 'alert' : ''}" data-a="nav" data-v="zam"><span class="ico">${ic('cart')}</span><span>Do zamówienia<small>${braki ? braki + ' do zamówienia' : 'nic pilnego'}${doZam().length - braki ? ' · ' + (doZam().length - braki) + ' w drodze' : ''}</small></span></button>
-    ${SERWER || (D.zgloszenia || []).length ? `<button class="tile main ${zglDoPrzyjecia().length ? 'alert' : ''}" data-a="nav" data-v="zgl"><span class="ico">${ic('truck')}</span><span>Zamówienia<small>${zglOtwarte().length} w toku${zglDoPrzyjecia().length ? ' · ' + zglDoPrzyjecia().length + ' do przyjęcia' : ''}</small></span></button>` : ''}
+    ${online() || (D.zgloszenia || []).length ? `<button class="tile main ${zglDoPrzyjecia().length ? 'alert' : ''}" data-a="nav" data-v="zgl"><span class="ico">${ic('truck')}</span><span>Zamówienia<small>${zglOtwarte().length} w toku${zglDoPrzyjecia().length ? ' · ' + zglDoPrzyjecia().length + ' do przyjęcia' : ''}</small></span></button>` : ''}
     <button class="tile main" data-a="nav" data-v="zuz"><span class="ico">${ic('chart')}</span><span>Zużycie<small>na osobę i na pozycję</small></span></button>
     <button class="tile main" data-a="admin"><span class="ico">${ic('sliders')}</span><span>Administracja<small>dostawy, pozycje, ustawienia</small></span></button>
   </div>`;
@@ -567,7 +567,7 @@ E.zgl = () => {
   const l = [...(D.zgloszenia || [])].filter(z => S.zglWszystkie || !z.przyjete && z.status !== 'Odrzucone').sort((a, b) => String(b.czas).localeCompare(String(a.czas)));
   return ['Zamówienia (Zakupy-TPV)', `<div class="chips"><button class="chip ${!S.zglWszystkie ? 'on' : ''}" data-a="zglFiltr" data-v="0">W toku</button>
     <button class="chip ${S.zglWszystkie ? 'on' : ''}" data-a="zglFiltr" data-v="1">Wszystkie</button>
-    ${SERWER ? `<button class="chip right" data-a="zglOdswiez">${ic('undo')}Odśwież statusy</button>` : ''}</div>
+    ${online() ? `<button class="chip right" data-a="zglOdswiez">${ic('undo')}Odśwież statusy</button>` : ''}</div>
     ${zglDoPrzyjecia().length ? `<div class="banner">Odebrane w Zakupy-TPV, jeszcze nieprzyjęte na stan: <b>${zglDoPrzyjecia().length}</b>. Przyjmij w Administracja → Przyjęcie dostawy.</div>` : ''}
     <table><tr><th>Data</th><th>Pozycja</th><th class="n">Ilość</th><th>Zgłosił</th><th>Status Zakupy-TPV</th><th>Na stanie</th></tr>
     ${l.map(z => `<tr><td class="mute">${dt(z.czas)}</td><td><b>${esc(z.produkt)}</b>${z.powod ? `<div class="mute" style="font-size:15px">${esc(z.powod)}</div>` : ''}</td>
@@ -735,7 +735,7 @@ const ACT = {
     if (!cfg.zakupyUrl) { toast('Brak adresu Zakupy-TPV w ustawieniach', true); return; }
     const ok = await ask(`Wysłać ${l.length} poz. jako zgłoszenia do Zakupy-TPV (strefa ${esc(cfg.strefa)}, zgłasza: ${esc(S.osoba ? S.osoba.imie : 'Kiosk magazynek')})?<div class="mute" style="font-size:18px;margin-top:10px">${l.map(x => esc(x.p.nazwa) + ' – ' + x.q).join('<br>')}</div>`, 'Wyślij', 'o');
     if (!ok) return;
-    if (SERWER) {
+    if (online()) {
       toast('Wysyłam do Zakupy-TPV…');
       try {
         const j = await api({akcja:'zakupy_wyslij', strefa:cfg.strefa, kto:S.osoba ? S.osoba.imie : '', kto_nr:S.osoba ? (S.osoba.nr || '') : '',
@@ -798,7 +798,7 @@ const ACT = {
     toast(`Przyjęto ${fmt(num(q))} ${jedn(p)} – ${p.nazwa}`); render();
   },
   zglOdswiez: async () => {
-    if (!SERWER) return; toast('Sprawdzam statusy w Zakupy-TPV…');
+    if (!online()) return; toast('Sprawdzam statusy w Zakupy-TPV…');
     try { const j = await api({akcja:'zakupy_odswiez'}); D = {pozycje:j.pozycje, pracownicy:j.pracownicy, ruchy:j.ruchy, zgloszenia:j.zgloszenia || [], czas:j.czas}; saveD(); render(); toast('Statusy zaktualizowane'); }
     catch (e) { toast('Zakupy-TPV niedostępne: ' + e.message, true); }
   },
