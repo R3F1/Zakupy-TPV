@@ -804,7 +804,8 @@ document.addEventListener('input', e => {
   if (id != null) { if (e.target.value === '') delete S.inw[id]; else S.inw[id] = e.target.value;
     e.target.classList.toggle('ch', id in S.inw); const n = $('#inwN'); if (n) n.textContent = Object.keys(S.inw).length; }
 });
-document.addEventListener('change', e => { const t = e.target.dataset && e.target.dataset.imp; if (t && e.target.files[0]) importuj(t, e.target.files[0]); e.target.value = ''; });
+document.addEventListener('change', e => { const t = e.target.dataset && e.target.dataset.imp; if (!t) return; // tylko pola wyboru pliku
+  if (e.target.files[0]) importuj(t, e.target.files[0]); e.target.value = ''; });
 
 function pozForm(p) {
   p = p || {aktywna:true, jednostka:'PCS', waluta:'PLN', mpk:cfg.mpk};
