@@ -245,7 +245,7 @@ function rodzaj(p, kat) {
   const r = RODZ.find(x => x[0].test(t));
   return r ? {ic: r[1], k: r[2], kb: r[3]} : {ic: 'box', k: '#0b5cad', kb: '#eaf2fc'};
 }
-function rozmiar(p) { const m = String(p.nazwa || '').match(/[\s\-–]((?:X{0,3})[SML]|XXL)\s*$/i); return m ? m[1].toUpperCase() : ''; }
+function rozmiar(p) { if (rodzaj(p).ic !== 'glove') return ''; const m = String(p.nazwa || '').match(/[\s\-–]((?:X{0,3})[SML]|XXL)\s*$/i); return m ? m[1].toUpperCase() : ''; }
 const ic = n => `<svg class="i" viewBox="0 0 24 24">${IC[n] || ''}</svg>`;
 
 const $ = s => document.querySelector(s);
@@ -626,7 +626,7 @@ E.zgl = () => {
 };
 
 /* ---------- ADMIN ---------- */
-const TABS = {przyjecie:'Przyjęcie dostawy', inw:'Inwentaryzacja', pozycje:'Pozycje', pracownicy:'Pracownicy', dane:'Import / eksport', ust:'Ustawienia'};
+const TABS = {przyjecie:'Przyjęcie dostawy', inw:'Stany i minima', pozycje:'Pozycje', pracownicy:'Pracownicy', dane:'Import / eksport', ust:'Ustawienia'};
 E.admin = () => {
   if (!S.admin) return E.start();
   const t = S.tab;
@@ -655,13 +655,18 @@ A.przyjecie = () => {
 };
 A.inw = () => {
   const l = aktywne().filter(wKat).sort((a, b) => String(a.nazwa).localeCompare(String(b.nazwa), 'pl'));
-  const zm = Object.keys(S.inw).length;
-  return `<p class="mute" style="margin-top:0">Wpisz policzony stan. Zmienione pola są pomarańczowe. Różnica zapisze się jako korekta.</p>${katChips()}
-    <table><tr><th>Pozycja</th><th class="n">W systemie</th><th class="n">Policzono</th></tr>
-    ${l.map(p => `<tr><td><b>${esc(p.nazwa)}</b></td><td class="n">${fmt(p.stan)} ${esc(jedn(p))}</td>
-      <td class="n"><input class="inw ${p.id in S.inw ? 'ch' : ''}" inputmode="decimal" data-inw="${esc(p.id)}" value="${p.id in S.inw ? esc(S.inw[p.id]) : ''}" placeholder="${fmt(p.stan)}"></td></tr>`).join('')}</table>
-    <div class="sum row"><div>Zmienionych: <b id="inwN">${zm}</b></div><div class="row right"><button class="btn sm" data-a="inwClear">Wyczyść</button>
-    <button class="btn p sm" data-a="inwSave">${ic('save')}Zapisz inwentaryzację</button></div></div>`;
+  S.inwMM = S.inwMM || {};
+  const zm = Object.keys(S.inw).length + Object.keys(S.inwMM).length;
+  const mm = (p, k) => { const v = S.inwMM[p.id] && S.inwMM[p.id][k] != null ? S.inwMM[p.id][k] : null;
+    const cur = p[k] === '' || p[k] == null ? '' : fmt(p[k]);
+    return `<input class="inw ${v != null ? 'ch' : ''}" style="width:90px" inputmode="decimal" data-mm="${k}" data-id="${esc(p.id)}" value="${v != null ? esc(v) : ''}" placeholder="${cur || '–'}">`; };
+  return `<p class="mute" style="margin-top:0">Wpisz policzony stan (różnica zapisze się jako korekta) i ustaw minimum / maksimum. Puste pole = bez zmian. Zmienione pola są pomarańczowe.</p>${katChips()}
+    <table><tr><th>Pozycja</th><th class="n">W systemie</th><th class="n">Nowy stan</th><th class="n">Min</th><th class="n">Max</th></tr>
+    ${l.map(p => { const r = rodzaj(p); return `<tr><td><span style="display:inline-flex;vertical-align:middle;margin-right:8px;color:${r.k}">${ic(r.ic)}</span><b>${esc(p.nazwa)}</b></td><td class="n">${fmt(p.stan)} ${esc(jedn(p))}</td>
+      <td class="n"><input class="inw ${p.id in S.inw ? 'ch' : ''}" inputmode="decimal" data-inw="${esc(p.id)}" value="${p.id in S.inw ? esc(S.inw[p.id]) : ''}" placeholder="${fmt(p.stan)}"></td>
+      <td class="n">${mm(p, 'min')}</td><td class="n">${mm(p, 'max')}</td></tr>`; }).join('')}</table>
+    <div class="sum row"><div>Zmienionych pól: <b id="inwN">${zm}</b></div><div class="row right"><button class="btn sm" data-a="inwClear">Wyczyść</button>
+    <button class="btn p sm" data-a="inwSave">${ic('save')}Zapisz zmiany</button></div></div>`;
 };
 A.pozycje = () => {
   const l = D.pozycje.filter(wKat).sort((a, b) => String(a.nazwa).localeCompare(String(b.nazwa), 'pl'));
@@ -829,13 +834,16 @@ const ACT = {
     ruchy([{typ:'PRZYJECIE', pozycja_id:p.id, ilosc:num(q), uwagi:'dostawa'}]);
     toast(`Przyjęto ${fmt(num(q))} ${jedn(p)} – ${p.nazwa}`); render();
   },
-  inwClear: () => { S.inw = {}; render(); },
+  inwClear: () => { S.inw = {}; S.inwMM = {}; render(); },
   inwSave: async () => {
     const zm = Object.keys(S.inw).filter(id => S.inw[id] !== '' && poz(id) && num(S.inw[id]) !== num(poz(id).stan));
-    if (!zm.length) { toast('Brak zmian'); return; }
-    if (!(await ask(`Zapisać inwentaryzację (${zm.length} poz.)?`, 'Zapisz'))) return;
-    ruchy(zm.map(id => ({typ:'INWENTARYZACJA', pozycja_id:id, ilosc:num(S.inw[id]), uwagi:'inwentaryzacja'})));
-    S.inw = {}; toast('Zapisano'); render();
+    const mm = Object.keys(S.inwMM || {}).filter(id => poz(id));
+    if (!zm.length && !mm.length) { toast('Brak zmian'); return; }
+    if (!(await ask(`Zapisać zmiany? Stany: ${zm.length} poz., min/max: ${mm.length} poz.`, 'Zapisz'))) return;
+    if (zm.length) ruchy(zm.map(id => ({typ:'INWENTARYZACJA', pozycja_id:id, ilosc:num(S.inw[id]), uwagi:'inwentaryzacja'})));
+    if (mm.length) zapiszPozycje(mm.map(id => { const o = {id}, z = S.inwMM[id];
+      ['min', 'max'].forEach(k => { if (z[k] != null) o[k] = String(z[k]).trim() === '' ? '' : num(z[k]); }); return o; }));
+    S.inw = {}; S.inwMM = {}; toast('Zapisano'); render();
   },
   przyjmijZgl: async v => {
     const z = (D.zgloszenia || []).find(x => x.id === v); if (!z) return; const p = poz(z.pozycja_id);
@@ -903,9 +911,16 @@ document.addEventListener('click', e => {
   const f = ACT[b.dataset.a]; if (f) f(b.dataset.v == null ? '' : b.dataset.v, b, e);
 });
 document.addEventListener('input', e => {
+  const mk = e.target.dataset && e.target.dataset.mm;
+  if (mk) { const pid = e.target.dataset.id; S.inwMM = S.inwMM || {};
+    const z = S.inwMM[pid] = S.inwMM[pid] || {};
+    if (e.target.value === '') delete z[mk]; else z[mk] = e.target.value;
+    if (!Object.keys(z).length) delete S.inwMM[pid];
+    e.target.classList.toggle('ch', e.target.value !== '');
+    const n = $('#inwN'); if (n) n.textContent = Object.keys(S.inw).length + Object.keys(S.inwMM).length; return; }
   const id = e.target.dataset && e.target.dataset.inw;
   if (id != null) { if (e.target.value === '') delete S.inw[id]; else S.inw[id] = e.target.value;
-    e.target.classList.toggle('ch', id in S.inw); const n = $('#inwN'); if (n) n.textContent = Object.keys(S.inw).length; }
+    e.target.classList.toggle('ch', id in S.inw); const n = $('#inwN'); if (n) n.textContent = Object.keys(S.inw).length + Object.keys(S.inwMM || {}).length; }
 });
 document.addEventListener('change', e => { const t = e.target.dataset && e.target.dataset.imp; if (!t) return; // tylko pola wyboru pliku
   if (e.target.files[0]) importuj(t, e.target.files[0]); e.target.value = ''; });
