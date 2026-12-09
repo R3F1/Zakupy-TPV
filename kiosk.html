@@ -503,7 +503,7 @@ function tileP(p) {
   const s = status(p);
   const r = rodzaj(p), rz = rozmiar(p);
   return `<button class="tile pz ${s}" style="--k:${r.k};--kb:${r.kb}" data-a="poz" data-v="${esc(p.id)}">
-    <span class="top"><span class="ico">${ic(r.ic)}</span><span class="t">${esc(p.nazwa)}</span>${rz ? `<span class="rozm">${rz}</span>` : ''}</span>
+    <span class="top"><span class="ico">${ic(r.ic)}</span>${rz ? `<span class="rozm">${rz}</span>` : ''}</span><span class="t">${esc(p.nazwa)}</span>
     <span class="bot"><span class="pill ${s}">${fmt(p.stan)} ${esc(jedn(p))}</span><span class="kk">${esc(p.kategoria || '')}</span></span></button>`;
 }
 E.poz = () => {
