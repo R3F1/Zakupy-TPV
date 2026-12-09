@@ -170,6 +170,11 @@ let cfg = Object.assign({
   strefa:'LCDR', mpk:'CPL16603', kursy:{PLN:1, USD:4.0, EUR:4.3}, idle:90, lista:true, kopia:null
 }, load(K.cfg, {}));
 let D = load(K.data, {pozycje:[], pracownicy:[], ruchy:[], czas:null});
+if (!D.zgloszenia) D.zgloszenia = [];
+// Uruchomione z aplikacji (magazynek.py): dane na dysku sieciowym przez lokalny serwer
+const SERWER = window.MAGAZYN_API || '';
+const INFO = window.MAGAZYN_INFO || {};
+if (SERWER) { cfg.url = SERWER; cfg.klucz = 'lokalny'; if (INFO.kiosk) cfg.urzadzenie = INFO.kiosk; }
 let Q = load(K.q, []);
 const saveCfg = () => localStorage.setItem(K.cfg, JSON.stringify(cfg));
 const saveD = () => { localStorage.setItem(K.data, JSON.stringify(D)); localStorage.setItem(K.q, JSON.stringify(Q)); };
@@ -242,7 +247,9 @@ function applyRuch(m) {
     case 'INWENTARYZACJA': p.stan = il; ilo = il - st; break;
     case 'ZAMOWIONE': p.w_drodze = wd + il; break;
     case 'ANULUJ_W_DRODZE': p.w_drodze = 0; break;
+    case 'KOREKTA_W_DRODZE': p.w_drodze = Math.max(0, wd + il); break;
   }
+  if (m.typ === 'PRZYJECIE' && m.zgloszenie_id) { const z = (D.zgloszenia || []).find(x => x.id === m.zgloszenie_id); if (z) z.przyjete = new Date().toISOString(); }
   D.ruchy.push(Object.assign({}, m, {pozycja:p.nazwa, ilosc:ilo, stan_po:p.stan}));
 }
 function ruchy(lista) {
@@ -283,7 +290,7 @@ async function sync() {
     while (Q.length) { last = await api(Q[0]); Q.shift(); saveD(); }
     if (!last) last = await api({akcja:'pobierz'});
     if (Q.length) { syncing = false; return sync(); }
-    D = {pozycje:last.pozycje || [], pracownicy:last.pracownicy || [], ruchy:last.ruchy || [], czas:last.czas};
+    D = {pozycje:last.pozycje || [], pracownicy:last.pracownicy || [], ruchy:last.ruchy || [], zgloszenia:last.zgloszenia || D.zgloszenia || [], czas:last.czas};
     if (S.osoba) S.osoba = D.pracownicy.find(p => String(p.id) === String(S.osoba.id)) || S.osoba;
     saveD(); syncErr = '';
     if (['start','stany','zam','zuz','kat','poz'].includes(S.ekran) && !$('#modal').classList.contains('on')) render();
@@ -296,7 +303,7 @@ function syncUI() {
   if (syncing) { dot.className = 'dot wait'; t.textContent = 'Synchronizuję…'; return; }
   if (syncErr) { dot.className = 'dot err'; t.textContent = Q.length ? `Offline – czeka ${Q.length}` : 'Offline'; return; }
   dot.className = Q.length ? 'dot wait' : 'dot ok';
-  t.textContent = Q.length ? `Do wysłania: ${Q.length}` : 'Arkusz ' + (D.czas ? dt(D.czas).slice(11) : '');
+  t.textContent = Q.length ? `Do wysłania: ${Q.length}` : (SERWER ? 'Dane sieciowe ' : 'Arkusz ') + (D.czas ? dt(D.czas).slice(11) : '');
 }
 
 /* ---------- modal / toast ---------- */
@@ -417,6 +424,7 @@ E.start = () => {
   h += `<div class="grid big">
     <button class="tile main" data-a="nav" data-v="stany"><span class="ico">${ic('list')}</span><span>Stany magazynowe<small>${aktywne().length} pozycji</small></span></button>
     <button class="tile main ${braki ? 'alert' : ''}" data-a="nav" data-v="zam"><span class="ico">${ic('cart')}</span><span>Do zamówienia<small>${braki ? braki + ' do zamówienia' : 'nic pilnego'}${doZam().length - braki ? ' · ' + (doZam().length - braki) + ' w drodze' : ''}</small></span></button>
+    ${SERWER || (D.zgloszenia || []).length ? `<button class="tile main ${zglDoPrzyjecia().length ? 'alert' : ''}" data-a="nav" data-v="zgl"><span class="ico">${ic('truck')}</span><span>Zamówienia<small>${zglOtwarte().length} w toku${zglDoPrzyjecia().length ? ' · ' + zglDoPrzyjecia().length + ' do przyjęcia' : ''}</small></span></button>` : ''}
     <button class="tile main" data-a="nav" data-v="zuz"><span class="ico">${ic('chart')}</span><span>Zużycie<small>na osobę i na pozycję</small></span></button>
     <button class="tile main" data-a="admin"><span class="ico">${ic('sliders')}</span><span>Administracja<small>dostawy, pozycje, ustawienia</small></span></button>
   </div>`;
@@ -500,7 +508,7 @@ E.zam = () => {
     return `<tr><td><button class="chk ${z.on ? 'on' : ''}" data-a="zsel" data-v="${esc(p.id)}">${ic('check')}</button></td>
       <td><b>${esc(p.nazwa)}</b><div class="mute" style="font-size:17px">${esc(p.kategoria || '')}${p.payment_item ? ' · ' + esc(p.payment_item) : ''}</div></td>
       <td class="n"><span class="pill ${status(p)}">${fmt(p.stan)}</span> / ${fmt(p.min)}</td>
-      <td class="n">${num(p.w_drodze) ? `<span class="pill drog">${fmt(p.w_drodze)} w drodze</span>` : ''}</td>
+      <td class="n">${num(p.w_drodze) ? `<span class="pill drog">${fmt(p.w_drodze)} w drodze</span>` : ''}${(() => { const z = zglPozycji(p.id); return z ? `<div style="margin-top:6px"><span class="pill ${zglKlasa(z.status)}">${esc(z.status || 'Oczekujące')}</span></div>` : ''; })()}</td>
       <td class="n"><span class="mini"><button data-a="zq" data-v="${esc(p.id)}|-1">−</button><b>${z.q}</b><button data-a="zq" data-v="${esc(p.id)}|1">+</button></span> ${esc(jedn(p))}</td>
       <td class="n">${num(p.cena) ? zl(p.cena) + ' ' + esc(p.waluta || 'PLN') : '<span class="mute">brak ceny</span>'}</td>
       <td class="n">${num(p.cena) ? zl(w) + ' zł' : ''}</td></tr>`; }).join('');
@@ -550,6 +558,25 @@ E.zuz = () => {
     </div><p class="mute">Wartość wg ceny z pozycji (USD/EUR przeliczone kursem z ustawień). Zwroty/cofnięcia odejmowane.</p>`];
 };
 
+/* ---------- Zamówienia (Zakupy-TPV) ---------- */
+const zglKlasa = s => ({'Odebrane':'ok', 'Do odbioru':'nisko', 'Odrzucone':'brak', 'Zamówione':'drog', 'Zaakceptowane':'drog'}[s] || 'off');
+const zglOtwarte = () => (D.zgloszenia || []).filter(z => !['Odebrane', 'Odrzucone'].includes(z.status));
+const zglDoPrzyjecia = () => (D.zgloszenia || []).filter(z => ['Odebrane', 'Do odbioru'].includes(z.status) && !z.przyjete);
+const zglPozycji = id => [...(D.zgloszenia || [])].reverse().find(z => String(z.pozycja_id) === String(id) && !z.przyjete && z.status !== 'Odrzucone');
+E.zgl = () => {
+  const l = [...(D.zgloszenia || [])].filter(z => S.zglWszystkie || !z.przyjete && z.status !== 'Odrzucone').sort((a, b) => String(b.czas).localeCompare(String(a.czas)));
+  return ['Zamówienia (Zakupy-TPV)', `<div class="chips"><button class="chip ${!S.zglWszystkie ? 'on' : ''}" data-a="zglFiltr" data-v="0">W toku</button>
+    <button class="chip ${S.zglWszystkie ? 'on' : ''}" data-a="zglFiltr" data-v="1">Wszystkie</button>
+    ${SERWER ? `<button class="chip right" data-a="zglOdswiez">${ic('undo')}Odśwież statusy</button>` : ''}</div>
+    ${zglDoPrzyjecia().length ? `<div class="banner">Odebrane w Zakupy-TPV, jeszcze nieprzyjęte na stan: <b>${zglDoPrzyjecia().length}</b>. Przyjmij w Administracja → Przyjęcie dostawy.</div>` : ''}
+    <table><tr><th>Data</th><th>Pozycja</th><th class="n">Ilość</th><th>Zgłosił</th><th>Status Zakupy-TPV</th><th>Na stanie</th></tr>
+    ${l.map(z => `<tr><td class="mute">${dt(z.czas)}</td><td><b>${esc(z.produkt)}</b>${z.powod ? `<div class="mute" style="font-size:15px">${esc(z.powod)}</div>` : ''}</td>
+      <td class="n">${fmt(z.ilosc)} ${esc(JEDN[z.jednostka] || z.jednostka || '')}</td><td>${esc(z.pracownik || z.kto || '')}</td>
+      <td><span class="pill ${zglKlasa(z.status)}">${esc(z.status || 'Oczekujące')}</span></td><td>${z.przyjete ? `<span class="pill ok">przyjęte</span>` : ''}</td></tr>`).join('')
+      || '<tr><td colspan="6" class="mute">Brak zgłoszeń. Wyślij je z ekranu „Do zamówienia”.</td></tr>'}</table>
+    <p class="mute">Statusy odświeżają się co kilka minut z bazy Zakupy-TPV (strona Zakupy i apka zakupowa). Odrzucone zgłoszenia same zdejmują ilość „w drodze”.</p>`];
+};
+
 /* ---------- ADMIN ---------- */
 const TABS = {przyjecie:'Przyjęcie dostawy', inw:'Inwentaryzacja', pozycje:'Pozycje', pracownicy:'Pracownicy', dane:'Import / eksport', ust:'Ustawienia'};
 E.admin = () => {
@@ -568,9 +595,12 @@ function katChips() {
 const wKat = p => !S.admKat || (p.kategoria || 'Inne') === S.admKat;
 const A = {};
 A.przyjecie = () => {
+  const odb = zglDoPrzyjecia();
   const drog = aktywne().filter(p => num(p.w_drodze) > 0);
+  const zglH = odb.length ? `<h3 style="margin-top:0">Odebrane w Zakupy-TPV – do przyjęcia na stan</h3><div class="grid">${odb.map(z => `<button class="tile brak" data-a="przyjmijZgl" data-v="${esc(z.id)}">
+    <span class="t">${esc(z.produkt)}</span><span class="s"><span class="pill ${zglKlasa(z.status)}">${esc(z.status)}</span> ${fmt(z.ilosc)} ${esc(JEDN[z.jednostka] || z.jednostka || '')}</span></button>`).join('')}</div>` : '';
   const l = aktywne().filter(wKat).sort((a, b) => String(a.nazwa).localeCompare(String(b.nazwa), 'pl'));
-  return `${drog.length ? `<h3 style="margin-top:0">Oczekiwane dostawy</h3><div class="grid">${drog.map(p => `<button class="tile" data-a="przyjmij" data-v="${esc(p.id)}">
+  return zglH + `${drog.length ? `<h3${odb.length ? '' : ' style="margin-top:0"'}>Oczekiwane dostawy</h3><div class="grid">${drog.map(p => `<button class="tile" data-a="przyjmij" data-v="${esc(p.id)}">
     <span class="t">${esc(p.nazwa)}</span><span class="s"><span class="pill drog">w drodze ${fmt(p.w_drodze)} ${esc(jedn(p))}</span></span></button>`).join('')}</div>` : ''}
     <h3>Wszystkie pozycje</h3>${katChips()}<div class="grid">${l.map(p => `<button class="tile" data-a="przyjmij" data-v="${esc(p.id)}">
     <span class="t">${esc(p.nazwa)}</span><span class="s">stan ${fmt(p.stan)} ${esc(jedn(p))}</span></button>`).join('')}</div>`;
@@ -623,11 +653,11 @@ A.dane = () => `
 A.ust = () => {
   const f = (k, l, t = 'text', ph = '') => `<label>${l}</label><input id="u_${k}" type="${t}" value="${esc(cfg[k])}" placeholder="${esc(ph)}">`;
   return `<div class="card"><div class="form">
-    ${f('url', 'Adres Apps Script (arkusz Magazynek)', 'text', 'https://script.google.com/macros/s/…/exec')}
-    ${f('klucz', 'Klucz (KLUCZ z Apps Script)', 'password')}
+    ${SERWER ? `<label>Dane (folder sieciowy)</label><div><b>${esc(INFO.dane || '')}</b><div class="mute" style="font-size:16px">komputer: ${esc(INFO.komputer || '')} · zmiana w config.json aplikacji</div></div>`
+      : f('url', 'Adres Apps Script (arkusz Magazynek)', 'text', 'https://script.google.com/macros/s/…/exec') + f('klucz', 'Klucz (KLUCZ z Apps Script)', 'password')}
     ${f('pin', 'PIN admina', 'password')}
     ${f('urzadzenie', 'Nazwa tego kiosku')}
-    ${f('zakupyUrl', 'Adres Zakupy-TPV (zgłoszenia)')}
+    ${SERWER ? '' : f('zakupyUrl', 'Adres Zakupy-TPV (zgłoszenia)')}
     <label>Strefa w Zakupy-TPV</label><select id="u_strefa">${['LCDR', 'LCM', 'OCR'].map(s => `<option ${cfg.strefa === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
     ${f('mpk', 'MPK domyślne')}
     <label>Kurs USD / EUR</label><div class="row"><input id="u_usd" class="inp" style="width:140px" value="${cfg.kursy.USD}"><input id="u_eur" class="inp" style="width:140px" value="${cfg.kursy.EUR}"></div>
@@ -705,6 +735,17 @@ const ACT = {
     if (!cfg.zakupyUrl) { toast('Brak adresu Zakupy-TPV w ustawieniach', true); return; }
     const ok = await ask(`Wysłać ${l.length} poz. jako zgłoszenia do Zakupy-TPV (strefa ${esc(cfg.strefa)}, zgłasza: ${esc(S.osoba ? S.osoba.imie : 'Kiosk magazynek')})?<div class="mute" style="font-size:18px;margin-top:10px">${l.map(x => esc(x.p.nazwa) + ' – ' + x.q).join('<br>')}</div>`, 'Wyślij', 'o');
     if (!ok) return;
+    if (SERWER) {
+      toast('Wysyłam do Zakupy-TPV…');
+      try {
+        const j = await api({akcja:'zakupy_wyslij', strefa:cfg.strefa, kto:S.osoba ? S.osoba.imie : '', kto_nr:S.osoba ? (S.osoba.nr || '') : '',
+          urzadzenie:cfg.urzadzenie, pozycje:l.map(({p, q}) => ({pozycja_id:p.id, ilosc:q}))});
+        D = {pozycje:j.pozycje, pracownicy:j.pracownicy, ruchy:j.ruchy, zgloszenia:j.zgloszenia || [], czas:j.czas}; saveD();
+        S.zamSel = {}; render();
+        toast(j.bledy && j.bledy.length ? `Wysłano ${j.wyslane}, błędy: ${j.bledy.length}` : `Wysłano ${j.wyslane} zgłoszeń do Zakupy-TPV`, !!(j.bledy && j.bledy.length));
+      } catch (e) { toast('Nie wysłano: ' + e.message, true); }
+      return;
+    }
     let bledy = 0;
     for (const {p, q} of l) {
       try {
@@ -748,6 +789,20 @@ const ACT = {
     ruchy(zm.map(id => ({typ:'INWENTARYZACJA', pozycja_id:id, ilosc:num(S.inw[id]), uwagi:'inwentaryzacja'})));
     S.inw = {}; toast('Zapisano'); render();
   },
+  przyjmijZgl: async v => {
+    const z = (D.zgloszenia || []).find(x => x.id === v); if (!z) return; const p = poz(z.pozycja_id);
+    if (!p) { toast('Pozycja nie istnieje w magazynku', true); return; }
+    const q = await numpad(`Przyjęcie: ${p.nazwa} (${jedn(p)})`, {start:num(z.ilosc)});
+    if (q == null || !num(q)) return;
+    ruchy([{typ:'PRZYJECIE', pozycja_id:p.id, ilosc:num(q), uwagi:'dostawa z Zakupy-TPV', zgloszenie_id:z.id}]);
+    toast(`Przyjęto ${fmt(num(q))} ${jedn(p)} – ${p.nazwa}`); render();
+  },
+  zglOdswiez: async () => {
+    if (!SERWER) return; toast('Sprawdzam statusy w Zakupy-TPV…');
+    try { const j = await api({akcja:'zakupy_odswiez'}); D = {pozycje:j.pozycje, pracownicy:j.pracownicy, ruchy:j.ruchy, zgloszenia:j.zgloszenia || [], czas:j.czas}; saveD(); render(); toast('Statusy zaktualizowane'); }
+    catch (e) { toast('Zakupy-TPV niedostępne: ' + e.message, true); }
+  },
+  zglFiltr: v => { S.zglWszystkie = v === '1'; render(); },
   pozEdit: v => pozForm(v ? poz(v) : null),
   pozSave: v => {
     const g = k => $('#p_' + k).value.trim();
@@ -778,10 +833,10 @@ const ACT = {
   demo: () => demo(),
   przenies: async () => {
     if (!(await ask('Wysłać lokalne pozycje (ze stanami) i pracowników do arkusza?', 'Wyślij'))) return;
-    Q.push({akcja:'pozycje', pozycje:D.pozycje}); Q.push({akcja:'pracownicy', pracownicy:D.pracownicy}); saveD(); sync(); toast('Wysyłam…');
+    Q.push({akcja:'pozycje', pozycje:D.pozycje, ze_stanem:true}); Q.push({akcja:'pracownicy', pracownicy:D.pracownicy}); saveD(); sync(); toast('Wysyłam…');
   },
   ustSave: () => {
-    ['url', 'klucz', 'pin', 'urzadzenie', 'zakupyUrl', 'mpk'].forEach(k => cfg[k] = $('#u_' + k).value.trim());
+    ['url', 'klucz', 'pin', 'urzadzenie', 'zakupyUrl', 'mpk'].forEach(k => { if ($('#u_' + k)) cfg[k] = $('#u_' + k).value.trim(); });
     cfg.strefa = $('#u_strefa').value; cfg.idle = Math.max(20, num($('#u_idle').value) || 90); cfg.lista = $('#u_lista').value === '1';
     cfg.kursy = {PLN:1, USD:num($('#u_usd').value) || 4, EUR:num($('#u_eur').value) || 4.3};
     saveCfg(); syncErr = ''; toast('Zapisano ustawienia'); sync(); render();
@@ -867,6 +922,8 @@ function eksportPelny() {
   Object.assign(ark, zuzArk(zuzycie(od, doo), n));
   ark['Do zamówienia'] = doZam().map(p => ({'Nazwa pozycji':p.nazwa, 'Stan':num(p.stan), 'Min':num(p.min), 'W drodze':num(p.w_drodze), 'Proponowana ilość':proponuj(p),
     'Cena jedn.':p.cena, 'Waluta':p.waluta || 'PLN', 'Payment Item':p.payment_item || '', 'MPK':p.mpk || cfg.mpk, 'Link':p.link || ''}));
+  ark['Zamówienia'] = (D.zgloszenia || []).map(z => ({'Data':dt(z.czas), 'Pozycja':z.produkt, 'Ilość':num(z.ilosc), 'Jedn.':z.jednostka || '', 'Zgłosił':z.pracownik || z.kto,
+    'Strefa':z.strefa || '', 'Status Zakupy-TPV':z.status || '', 'Powód':z.powod || '', 'ID Zakupy-TPV':z.zakupy_id || '', 'Przyjęte':z.przyjete ? dt(z.przyjete) : ''}));
   ark['Pracownicy'] = D.pracownicy.map(p => ({'ID':p.nr || '', 'Imię i nazwisko':p.imie, 'Dział':p.dzial || '', 'Rola':p.rola || '', 'Aktywny':ludzie().includes(p) ? 'TAK' : 'NIE'}));
   xlsx(`Magazynek_eksport_${dzis()}.xlsx`, ark);
 }

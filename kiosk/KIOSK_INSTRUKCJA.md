@@ -7,7 +7,17 @@ Prosty kiosk dotykowy do magazynku. Rejestruje, kto co bierze. Pokazuje stany i 
 - `apps-script/Magazynek.gs` to backend w arkuszu Google.
 - `START_KIOSK.bat` uruchamia kiosk w Edge na pełnym ekranie. Wyjście: Alt+F4.
 
-## Uruchomienie: arkusz Google (raz)
+## Wersja zalecana: aplikacja (dane w folderze sieciowym)
+- Pliki aplikacji są w `\\PLGORFS001\Pub\REPAIRCENTER\Magazynek\aplikacja`, a dane leżą piętro wyżej (`pozycje.json`, `pracownicy.json`, `ruchy.jsonl`, `zgloszenia.json`).
+- Instalacja na komputerze: uruchom `INSTALUJ_KIOSK.bat` z tego folderu. Skopiuje `Magazynek.exe` do `%USERPROFILE%\Magazynek`, zrobi skrót na pulpicie i zapyta, czy włączyć autostart.
+- Jeśli `.exe` zostanie zablokowane przez zabezpieczenia firmy, masz dwie drogi:
+  - poproś IT o dopuszczenie `Magazynek.exe`,
+  - zainstaluj Pythona i uruchom `START_MAGAZYNEK.bat`. Wersja w Pythonie robi dokładnie to samo.
+- Zgłoszenia „Do zamówienia” trafiają do bazy Zakupy-TPV: widać je na stronie (konto łukasz) i w apce zakupowej. Statusy wracają do kiosku co 5 minut. „Odebrane” trafia do przyjęcia na stan, „Odrzucone” zdejmuje ilość „w drodze”.
+- `config.json` obok aplikacji zawiera folder danych, port, adres Zakupy-TPV i nazwę kiosku.
+- Dziennik działania zapisuje się w pliku `magazynek.log` obok aplikacji.
+
+## Wersja alternatywna: arkusz Google (raz)
 1. Utwórz nowy arkusz Google „Magazynek TPV”.
 2. Otwórz Rozszerzenia → Apps Script. Wklej `Magazynek.gs` i zmień `KLUCZ` na własny.
 3. Uruchom funkcję `setup`. Utworzy zakładki Pozycje, Pracownicy i Ruchy.
