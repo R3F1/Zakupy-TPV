@@ -75,8 +75,10 @@ function doPost(e) {
   let b;
   try { b = JSON.parse(e.postData.contents); } catch (x) { return out({ ok: false, blad: 'Zły JSON' }); }
   if (b.akcja === 'login') return out(logowanie(b));
+  if (b.akcja === 'konfig') return out(konfiguracja(b));
   if (b.klucz !== KLUCZ) return out({ ok: false, blad: 'Zły klucz' });
   if (b.akcja === 'hasla') return out(ustawHasla(b.konta || []));
+  if (b.akcja === 'ustaw_pin') { PropertiesService.getScriptProperties().setProperty('PIN_ADMIN', String(b.pin || '')); return out({ ok: true }); }
   const lock = LockService.getScriptLock();
   lock.waitLock(28000);
   try {
@@ -103,6 +105,18 @@ function doPost(e) {
 }
 
 /* ---------- logowanie do strony Zakupy-TPV (hasła w ukrytej zakładce "Hasla") ---------- */
+
+/** Kiosk, który stracił ustawienia: PIN admina → klucz kiosku. PIN trzymany we właściwościach skryptu (PIN_ADMIN). Limit 5 prób / 15 min. */
+function konfiguracja(b) {
+  const pin = String(b.pin || '').trim(), wzor = PropertiesService.getScriptProperties().getProperty('PIN_ADMIN');
+  if (!wzor) return { ok: false, blad: 'PIN admina nie jest ustawiony w skrypcie' };
+  const cache = CacheService.getScriptCache(), proby = Number(cache.get('konfig_bledy') || 0);
+  if (proby >= 5) return { ok: false, blad: 'Za dużo prób. Spróbuj za 15 minut.' };
+  Utilities.sleep(800);
+  if (!pin || pin !== wzor) { cache.put('konfig_bledy', String(proby + 1), 900); return { ok: false, blad: 'Zły PIN' }; }
+  cache.remove('konfig_bledy');
+  return { ok: true, klucz: KLUCZ, pin: wzor };
+}
 
 function logowanie(b) {
   const login = String(b.login || '').trim().toLowerCase();

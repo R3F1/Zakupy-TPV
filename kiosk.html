@@ -241,6 +241,8 @@ html.dark .scanfull::before,html.dark .scanfull::after{opacity:.22}
 .scanfull .konczy .lbl{color:#c9d4ea}
 .scanfull .scanico{border-color:rgba(255,255,255,.6)}
 @media (prefers-reduced-motion:reduce){.bgPoly svg{animation:none}}
+.rozl{margin-top:24px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:18px 26px;border-radius:16px;background:rgba(240,68,56,.18);border:1px solid rgba(240,68,56,.55);color:#fff;font-size:20px}
+.rozl span{font-size:16px;color:#fecdca}
 .scanfoot{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:flex-end;align-items:center;gap:12px}
 /* ---------- powitanie po skanie / błąd karty ---------- */
 #fx{position:fixed;inset:0;z-index:70;display:none;align-items:center;justify-content:center;pointer-events:none}
@@ -343,6 +345,8 @@ html.dark .chk.on{background:var(--ok);color:#0b1a12}
    ========================================================================= */
 
 // Ten sam adres co w index.html (Zakupy-TPV) – zgłoszenia "Do zamówienia".
+// Adres skryptu arkusza Magazynek TPV (ten sam co logowanie w index.html) – do ponownego połączenia kiosku PIN-em admina
+const DEF_URL = 'https://script.google.com/macros/s/AKfycbyOSDGOX1Bqm2KhNGBjVZyRfawA5TlmeCo8KM80uKRtk7QSEZBkYG8yMvJUWJixYmoZ/exec';
 const DEF_ZAKUPY = 'https://script.google.com/macros/s/AKfycbxaocet4gWbk0cF7xe2gYxBNjVK18gxQACz_PB_KZfmojoztuggqChtmJX8qAEBMXGsfw/exec';
 const JEDN = {PCS:'szt.', BOX:'opak.', PAIR:'par', ROLL:'rolka', ML:'ml', L:'l', KG:'kg', M:'m'};
 const K = {cfg:'mgz_cfg', data:'mgz_data', q:'mgz_kolejka'};
@@ -723,6 +727,8 @@ E.start = () => {
       <div class="live"><span class="dot ok"></span>Skaner aktywny</div>
       ${licznikDnia()}
       ${uw ? `<div class="banner" style="margin-top:22px">${uw}</div>` : ''}
+      ${!online() && !SERWER ? `<div class="rozl"><b>Kiosk nie jest połączony z arkuszem</b><span>Stany i zamówienia się nie zapisują.</span>
+        <button class="btn zm" style="min-height:70px;font-size:22px;padding:0 34px;margin-top:12px" data-a="polacz">${ic('card')}Połącz z arkuszem (PIN admina)</button></div>` : ''}
       </div>
       <div class="scanfoot">
         <span class="sig">Magazyn MRO · by <b>Łukasz Gruszczyński</b></span>
@@ -1066,6 +1072,7 @@ async function wymagajAdmin() {
 }
 // Wysyła zgłoszenia [{p, q}] do Zakupy-TPV (przez arkusz albo bezpośrednio). Zwraca true, gdy wszystko poszło.
 async function wyslijZakupy(l) {
+  if (!online() && !SERWER) { await info(`<div class="banner" style="border-color:#f04438;color:#b42318"><b>Kiosk nie jest połączony z arkuszem.</b><br>Zamówienie nie zostało wysłane. Na ekranie startowym dotknij „Połącz z arkuszem” i wpisz PIN admina.</div>`); return false; }
   if (!cfg.zakupyUrl && !online()) { toast('Brak adresu Zakupy-TPV w ustawieniach', true); return false; }
   if (online()) {
     busy('Wysyłam zamówienie do Zakupy-TPV…');
@@ -1127,6 +1134,17 @@ const ACT = {
   mclose: v => closeModal(v === '1' ? true : v === '0' ? false : null),
   syncNow: () => { if (online()) sync(); },
   ciemny: () => { cfg.ciemny = !cfg.ciemny; saveCfg(); ustawMotyw(); },
+  polacz: async () => {
+    const pin = await numpad('PIN admina – połączenie z arkuszem', {ukryj:true}); if (!pin) return;
+    busy('Łączę z arkuszem…');
+    let j;
+    try { const r = await fetch(DEF_URL, {method:'POST', body:JSON.stringify({akcja:'konfig', pin}), headers:{'Content-Type':'text/plain;charset=utf-8'}}); j = await r.json(); }
+    catch (e) { j = {ok:false, blad:'Brak połączenia z internetem'}; }
+    busyOff();
+    if (!j.ok) { toast(j.blad || 'Nie udało się połączyć', true); return; }
+    cfg.url = DEF_URL; cfg.klucz = j.klucz; if (j.pin) cfg.pin = j.pin; saveCfg();
+    toast('Połączono z arkuszem'); await sync(); render();
+  },
   wpiszId: async () => { const v = await numpad('Wpisz swoje ID'); if (v) skan(v); },
   lista: () => go('kto'),
   osoba: v => zaloguj(D.pracownicy.find(p => String(p.id) === v)),
