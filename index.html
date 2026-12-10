@@ -498,6 +498,15 @@
             pointer-events: auto;
         }
         .custom-toast.show { transform: translateX(0); opacity: 1; }
+        /* większy, wyśrodkowany komunikat po akcji */
+        #toastContainer { left: 50%; right: auto; top: 22px; transform: translateX(-50%); }
+        .custom-toast { width: min(520px, calc(100vw - 36px)); transform: translateY(-140%); padding: 18px 22px; font-size: 16px; font-weight: 600; border-left-width: 6px; }
+        .custom-toast.show { transform: translateY(0); }
+        /* okno „Zapisuję…” na czas wysyłki do arkusza */
+        #busyOverlay { position: fixed; inset: 0; z-index: 2000; display: none; place-items: center; background: rgba(5,17,34,.45); backdrop-filter: blur(2px); }
+        #busyOverlay.on { display: grid; }
+        #busyOverlay .busy-box { background: var(--tpv-surface); color: var(--tpv-text); border-radius: 16px; padding: 26px 38px; display: flex; flex-direction: column; align-items: center; gap: 14px; font-size: 17px; font-weight: 600; box-shadow: 0 20px 50px rgba(0,0,0,.3); }
+        #busyOverlay .spinner-border { width: 3rem; height: 3rem; color: var(--tpv-primary); }
         .toast-title { font-size: 11px; font-weight: 700; }
 
         /* MODAL / OFFCANVAS */
@@ -1053,6 +1062,7 @@
 </head>
 <body>
 
+<div id="busyOverlay"><div class="busy-box"><div class="spinner-border"></div><div id="busyText">Zapisuję zmiany…</div></div></div>
 <div id="toastContainer">
     <div id="actionToast" class="custom-toast">
         <i id="toastIcon" class="bi bi-check-circle-fill fs-5 text-success"></i>
@@ -1653,6 +1663,19 @@
      */
 
     const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxaocet4gWbk0cF7xe2gYxBNjVK18gxQACz_PB_KZfmojoztuggqChtmJX8qAEBMXGsfw/exec';
+    // Każdy zapis do arkusza (POST) pokazuje okno „Zapisuję…”, żeby było widać, że coś się dzieje
+    (function () {
+        const orgFetch = window.fetch.bind(window);
+        let n = 0;
+        const overlay = () => document.getElementById('busyOverlay');
+        window.fetch = async function (url, opts) {
+            const zapis = String(url) === SCRIPT_URL && opts && String(opts.method || '').toUpperCase() === 'POST';
+            if (!zapis) return orgFetch(url, opts);
+            n++; const el = overlay(); if (el) el.classList.add('on');
+            try { return await orgFetch(url, opts); }
+            finally { n = Math.max(0, n - 1); if (!n && el) el.classList.remove('on'); }
+        };
+    })();
 
     let currentRole = 'none';
     let currentUser = '';
@@ -1865,7 +1888,7 @@
         icon.className = config[1];
         toast.classList.add('show');
         clearTimeout(showToast.timeout);
-        showToast.timeout = setTimeout(() => toast.classList.remove('show'), 3200);
+        showToast.timeout = setTimeout(() => toast.classList.remove('show'), type === 'danger' ? 6000 : 4500);
     }
 
     function escapeHtml(value) {
