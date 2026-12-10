@@ -47,6 +47,8 @@ h3{margin:22px 0 10px;font-size:16px;font-weight:600;color:var(--mute)}
 .tile.main .ico{width:64px;height:64px;border-radius:14px}
 .tile.main .ico svg.i{width:36px;height:36px}
 .grid.big{gap:18px}
+.grid.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:900px){.grid.g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .tile.main small{display:block;font-size:16px;font-weight:400;color:var(--mute);margin-top:4px}
 .ico{width:48px;height:48px;border-radius:10px;display:grid;place-items:center;background:var(--info-bg);color:var(--acc)}
 .ico svg.i{width:26px;height:26px}
@@ -635,23 +637,25 @@ E.start = () => {
     h += `<div class="banner">Tryb lokalny: zrób kopię danych (Administracja → Import / eksport → Kopia zapasowa). Ostatnia: ${cfg.kopia ? dt(cfg.kopia) : 'nigdy'}.</div>`;
   if (!D.pozycje.length || !D.pracownicy.length)
     h += `<div class="banner">Brak ${!D.pozycje.length ? 'pozycji' : ''}${!D.pozycje.length && !D.pracownicy.length ? ' i ' : ''}${!D.pracownicy.length ? 'pracowników' : ''}. Wejdź w <b>Administracja</b> i dodaj je (albo zaimportuj z Excela).</div>`;
+  const admTile = `<button class="tile main" data-a="admin"><span class="ico">${ic('sliders')}</span><span>Administracja<small>dostawy, pozycje, ustawienia</small></span></button>`;
   if (S.osoba) {
-    h += `<div class="grid big" style="margin-bottom:16px">
+    h += `<div class="grid big g4" style="margin-bottom:18px">
       <button class="tile main primary" data-a="goKat"><span class="ico">${ic('box')}</span><span>Pobranie materiału<small>${esc(S.osoba.imie)}</small></span></button>
       <button class="tile main zm" data-a="goZam"><span class="ico">${ic('cart')}</span><span>Zamów materiał<small>zgłoszenie do Zakupy-TPV</small></span></button>
-      <button class="tile main" data-a="wyloguj"><span class="ico">${ic('logout')}</span><span>Wyloguj<small>zakończ sesję</small></span></button></div>`;
+      <button class="tile main" data-a="wyloguj"><span class="ico">${ic('logout')}</span><span>Wyloguj<small>zakończ sesję</small></span></button>
+      ${admTile}</div>`;
   } else {
     h += `<div class="scan"><span class="ico">${ic('barcode')}</span><div><div class="big">Zeskanuj identyfikator</div>
       <div class="hint">Zeskanuj kod kreskowy z karty, aby zarejestrować pobranie materiału.</div></div>
       <div class="row"><button class="btn sm" data-a="wpiszId">${ic('keypad')}Wpisz ID</button>
       ${cfg.lista ? `<button class="btn sm" data-a="lista">${ic('users')}Lista pracowników</button>` : ''}</div></div>`;
   }
-  h += `<div class="grid big">
+  h += `<div class="grid big g4">
     <button class="tile main" data-a="nav" data-v="stany"><span class="ico">${ic('list')}</span><span>Stany magazynowe<small>${aktywne().length} pozycji</small></span></button>
     <button class="tile main ${braki ? 'alert' : ''}" data-a="nav" data-v="zam"><span class="ico">${ic('cart')}</span><span>Do zamówienia<small>${braki ? braki + ' do zamówienia' : 'nic pilnego'}${doZam().length - braki ? ' · ' + (doZam().length - braki) + ' w drodze' : ''}</small></span></button>
     ${online() || (D.zgloszenia || []).length ? `<button class="tile main ${zglDoPrzyjecia().length ? 'alert' : ''}" data-a="nav" data-v="zgl"><span class="ico">${ic('truck')}</span><span>Zamówienia<small>${zglOtwarte().length} w toku${zglDoPrzyjecia().length ? ' · ' + zglDoPrzyjecia().length + ' do przyjęcia' : ''}</small></span></button>` : ''}
     <button class="tile main" data-a="nav" data-v="zuz"><span class="ico">${ic('chart')}</span><span>Zużycie<small>na osobę i na pozycję</small></span></button>
-    <button class="tile main" data-a="admin"><span class="ico">${ic('sliders')}</span><span>Administracja<small>dostawy, pozycje, ustawienia</small></span></button>
+    ${S.osoba ? '' : admTile}
   </div>`;
   return ['Magazyn MRO', h];
 };
