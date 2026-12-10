@@ -106,8 +106,10 @@ html.dark .pill.zamPill{background:#2a1a0e;color:#fdba74;border-color:#7c3a10}
 .btn:active{filter:brightness(.92)}
 .btn.p{background:var(--ok);border-color:var(--ok);color:#fff}
 .btn.b{background:var(--acc);border-color:var(--acc);color:#fff}
-.btn.o{background:var(--dark);border-color:var(--dark);color:#fff}
+.btn.o{background:#ea580c;border-color:#ea580c;color:#fff}
 .btn.zm{background:#c2410c;border-color:#c2410c;color:#fff}
+html.dark .btn.zm{background:#ea580c;border-color:#ea580c;color:#fff}
+.btn.zm:not(:disabled){box-shadow:0 8px 24px rgba(234,88,12,.35)}
 .btn.r{background:var(--bad);border-color:var(--bad);color:#fff}
 .btn.sm{min-height:54px;font-size:18px;padding:0 18px}
 .btn[disabled]{opacity:.4}
@@ -168,7 +170,30 @@ input.inw.ch{border-color:var(--warn);background:var(--warn-bg)}
 #busy{position:fixed;inset:0;z-index:80;background:rgba(10,15,25,.55);display:none;place-items:center;backdrop-filter:blur(2px)}
 #busy.on{display:grid}
 #busy .bbox{background:var(--card,#fff);color:var(--ink,#101828);border-radius:20px;padding:34px 46px;display:flex;flex-direction:column;align-items:center;gap:18px;font-size:24px;font-weight:600;box-shadow:0 20px 50px rgba(0,0,0,.35)}
-#busy .spin{width:64px;height:64px;border-radius:50%;border:6px solid rgba(79,140,255,.25);border-top-color:#4f8cff;animation:spin .8s linear infinite}
+#busy .bbox{min-width:520px;padding:40px 56px;font-size:28px;gap:22px;animation:bIn .25s ease-out}
+@keyframes bIn{from{transform:scale(.9);opacity:0}to{transform:none;opacity:1}}
+#busy .bAnim{position:relative;width:130px;height:130px;display:grid;place-items:center}
+#busy .spin{position:absolute;inset:0;width:auto;height:auto;border-radius:50%;border:7px solid rgba(194,65,12,.18);border-top-color:#ea580c;animation:spin 1s linear infinite}
+#busy .plane{width:58px;height:58px;color:#ea580c;animation:lot 1.4s ease-in-out infinite}
+@keyframes lot{0%{transform:translate(-8px,8px) rotate(0)}50%{transform:translate(8px,-8px) rotate(-6deg)}100%{transform:translate(-8px,8px) rotate(0)}}
+#busy .bbar{width:360px;height:10px;border-radius:99px;background:rgba(194,65,12,.15);overflow:hidden;position:relative}
+#busy .bbar i{position:absolute;top:0;bottom:0;width:40%;border-radius:99px;background:linear-gradient(90deg,#fb923c,#ea580c);animation:pasek 1.1s ease-in-out infinite}
+@keyframes pasek{0%{left:-40%}100%{left:100%}}
+/* animacja sukcesu zamówienia */
+.okAnim{width:150px;height:150px;margin:6px auto 14px;position:relative}
+.okAnim .krag{position:absolute;inset:0;border-radius:50%;background:#12b76a;animation:okPop .45s cubic-bezier(.2,1.4,.4,1) both}
+.okAnim .fala{position:absolute;inset:0;border-radius:50%;border:4px solid #12b76a;animation:okFala 1.2s .3s ease-out infinite}
+.okAnim svg{position:absolute;inset:0;width:100%;height:100%}
+.okAnim path{fill:none;stroke:#fff;stroke-width:9;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:110;stroke-dashoffset:110;animation:okRys .45s .35s ease-out forwards}
+@keyframes okPop{from{transform:scale(0)}to{transform:scale(1)}}
+@keyframes okFala{from{transform:scale(1);opacity:.6}to{transform:scale(1.6);opacity:0}}
+@keyframes okRys{to{stroke-dashoffset:0}}
+.okTyt{text-align:center;font-size:40px;font-weight:700;color:#079455;margin-bottom:6px}
+html.dark .okTyt{color:#4ade80}
+.okPas{height:6px;border-radius:99px;background:rgba(18,183,106,.2);overflow:hidden;margin-top:18px}
+.okPas i{display:block;height:100%;background:#12b76a;animation:okCzas 8s linear forwards}
+@keyframes okCzas{from{width:100%}to{width:0}}
+#busy .spin{border-radius:50%}
 @keyframes spin{to{transform:rotate(360deg)}}
 #toast{font-size:21px!important;padding:18px 28px!important;}
 #toast.err{background:#b42318}
@@ -285,7 +310,7 @@ html.dark .tile.pz .ico{background:color-mix(in srgb,var(--k,#3b8beb) 22%,transp
 html.dark .tile.pz{border-left-color:color-mix(in srgb,var(--k,#3b8beb) 75%,#fff)}
 html.dark .tile.pz.zm{background:#2a1a10;border-color:#7c3d12}
 html.dark .chip.on,html.dark .quick button.on{background:var(--acc);border-color:var(--acc);color:#fff}
-html.dark .btn.o{background:#2c3644;border-color:#2c3644}
+html.dark .btn.o{background:#ea580c;border-color:#ea580c;color:#fff}
 html.dark .tile.main.primary small{color:#dbe9f8}
 html.dark .chk.on{background:var(--ok);color:#0b1a12}
 </style>
@@ -305,7 +330,7 @@ html.dark .chk.on{background:var(--ok);color:#0b1a12}
 <main id="app"></main>
 <div id="modal"><div class="mbox" id="mbox"></div></div>
 <div id="toast"></div>
-<div id="busy"><div class="bbox"><div class="spin"></div><div id="busyTxt">Wysyłam…</div></div></div>
+<div id="busy"><div class="bbox"><div class="bAnim"><div class="spin"></div><svg class="plane" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg></div><div id="busyTxt">Wysyłam…</div><div class="bbar"><i></i></div></div></div>
 <div id="fx"></div>
 
 <script>
@@ -1044,22 +1069,27 @@ async function wyslijZakupy(l) {
   if (!cfg.zakupyUrl && !online()) { toast('Brak adresu Zakupy-TPV w ustawieniach', true); return false; }
   if (online()) {
     busy('Wysyłam zamówienie do Zakupy-TPV…');
-    let j;
+    let j; const t0 = Date.now(), minCzas = () => new Promise(r => setTimeout(r, Math.max(0, 1500 - (Date.now() - t0))));
     try {
       j = await api({akcja:'zakupy_wyslij', strefa:cfg.strefa, kto:S.osoba ? S.osoba.imie : '', kto_nr:S.osoba ? (S.osoba.nr || '') : '',
         urzadzenie:cfg.urzadzenie, pozycje:l.map(({p, q}) => ({pozycja_id:p.id, ilosc:q}))});
-    } catch (e) { busyOff(); await info(`<div class="banner" style="border-color:#f04438;color:#b42318"><b>Nie wysłano zamówienia.</b><br>${esc(/fetch|network|Load failed/i.test(e.message || '') ? 'Brak połączenia z internetem lub serwerem.' : (e.message || 'Brak połączenia'))}<br>Spróbuj ponownie za chwilę.</div>`); return false; }
-    busyOff();
+    } catch (e) { await minCzas(); busyOff(); await info(`<div class="banner" style="border-color:#f04438;color:#b42318"><b>Nie wysłano zamówienia.</b><br>${esc(/fetch|network|Load failed/i.test(e.message || '') ? 'Brak połączenia z internetem lub serwerem.' : (e.message || 'Brak połączenia'))}<br>Spróbuj ponownie za chwilę.</div>`); return false; }
+    await minCzas(); busyOff();
     try {
       D = {pozycje:j.pozycje, pracownicy:j.pracownicy, ruchy:j.ruchy, zgloszenia:j.zgloszenia || [], czas:j.czas}; saveD();
       const bl = j.bledy && j.bledy.length, pom = j.pominiete || [];
       const ok = l.filter(({p}) => otwarteZam(p.id) && !pom.some(t => t.startsWith(p.nazwa + ' –')));
       let m = '';
-      if (j.wyslane) m += `<div class="zamOk">${ic('check')}<div><b>Zamówienie wysłane do Zakupy-TPV</b><div class="mute" style="font-size:18px;margin-top:6px">${ok.map(({p, q}) => `${esc(p.nazwa)}: <b>${q} ${esc(jedn(p))}</b>`).join('<br>')}</div>
+      if (j.wyslane) m += `<div class="okAnim"><div class="fala"></div><div class="krag"></div><svg viewBox="0 0 100 100"><path d="M28 52 L44 67 L73 36"/></svg></div><div class="okTyt">Zamówione!</div>
+        <div class="zamOk">${ic('check')}<div><b>Zamówienie wysłane do Zakupy-TPV</b><div class="mute" style="font-size:18px;margin-top:6px">${ok.map(({p, q}) => `${esc(p.nazwa)}: <b>${q} ${esc(jedn(p))}</b>`).join('<br>')}</div>
         <div class="mute" style="font-size:17px;margin-top:8px">Status: Oczekujące. Postęp zobaczysz w „Zamówienia”. Przy pozycji pojawi się znaczek „zamówione”.</div></div></div>`;
       if (pom.length) m += `<div class="zamInfo">${ic('cart')}<div><b>Nie zamówiono ponownie – to już jest zamówione:</b><div class="mute" style="font-size:18px;margin-top:6px">${pom.map(esc).join('<br>')}</div></div></div>`;
       if (bl) m += `<div class="banner" style="border-color:#f04438;color:#b42318"><b>Błąd wysyłki:</b><br>${j.bledy.map(esc).join('<br>')}</div>`;
-      if (m) await info(m); else toast('Nic nie wysłano', true);
+      if (m && j.wyslane && !pom.length && !bl) {
+        // sam sukces: duża animacja i samo zamknięcie po 8 s
+        const t = setTimeout(() => { if ($('#modal').classList.contains('on') && $('#mbox .okAnim')) closeModal(1); }, 8000);
+        await info(m + '<div class="okPas"><i></i></div>'); clearTimeout(t);
+      } else if (m) await info(m); else toast('Nic nie wysłano', true);
       return !bl && !!j.wyslane;
     } catch (e) { toast('Błąd: ' + e.message, true); return false; }
   }
