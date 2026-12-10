@@ -163,6 +163,15 @@ input.inw.ch{border-color:var(--warn);background:var(--warn-bg)}
 .pad button{height:84px;border-radius:10px;background:#fff;border:1px solid var(--line);font-size:32px;font-weight:500}
 .pad button:active{background:#eef4ff}
 .pinv{font-size:42px;letter-spacing:10px;text-align:center;min-height:58px;font-weight:600;border-bottom:1px solid var(--line2);font-variant-numeric:tabular-nums}
+[data-a]{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.tap{transform:scale(.965)!important;filter:brightness(1.12);box-shadow:0 0 0 3px var(--acc)!important;transition:transform .08s,box-shadow .08s}
+#busy{position:fixed;inset:0;z-index:80;background:rgba(10,15,25,.55);display:none;place-items:center;backdrop-filter:blur(2px)}
+#busy.on{display:grid}
+#busy .bbox{background:var(--card,#fff);color:var(--ink,#101828);border-radius:20px;padding:34px 46px;display:flex;flex-direction:column;align-items:center;gap:18px;font-size:24px;font-weight:600;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+#busy .spin{width:64px;height:64px;border-radius:50%;border:6px solid rgba(79,140,255,.25);border-top-color:#4f8cff;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#toast{font-size:21px!important;padding:18px 28px!important;}
+#toast.err{background:#b42318}
 #toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:var(--dark);color:#fff;padding:14px 24px;border-radius:8px;font-size:18px;display:none;z-index:60;max-width:90vw;box-shadow:0 8px 24px rgba(16,24,40,.25)}
 #toast.err{background:var(--bad)}
 .mute{color:var(--mute)}
@@ -283,6 +292,7 @@ html.dark .chk.on{background:var(--ok);color:#0b1a12}
 <main id="app"></main>
 <div id="modal"><div class="mbox" id="mbox"></div></div>
 <div id="toast"></div>
+<div id="busy"><div class="bbox"><div class="spin"></div><div id="busyTxt">Wysyłam…</div></div></div>
 <div id="fx"></div>
 
 <script>
@@ -505,7 +515,11 @@ function info(tekst) {
 }
 let toastT;
 function toast(t, err) { const el = $('#toast'); el.textContent = t; el.className = err ? 'err' : ''; el.style.display = 'block';
-  clearTimeout(toastT); toastT = setTimeout(() => el.style.display = 'none', 3500); }
+  clearTimeout(toastT); toastT = setTimeout(() => el.style.display = 'none', err ? 6000 : 3500); }
+// Pełnoekranowe „Wysyłam…” na czas dłuższej operacji – blokuje ponowne dotknięcia
+let busyN = 0;
+function busy(t) { busyN++; $('#busyTxt').textContent = t || 'Chwileczkę…'; $('#busy').classList.add('on'); }
+function busyOff() { busyN = Math.max(0, busyN - 1); if (!busyN) $('#busy').classList.remove('on'); }
 
 // klawiatura numeryczna: PIN, ID pracownika, ilość
 let padVal = '', padCfg = null;
@@ -998,10 +1012,14 @@ async function wymagajAdmin() {
 async function wyslijZakupy(l) {
   if (!cfg.zakupyUrl && !online()) { toast('Brak adresu Zakupy-TPV w ustawieniach', true); return false; }
   if (online()) {
-    toast('Wysyłam do Zakupy-TPV…');
+    busy('Wysyłam zamówienie do Zakupy-TPV…');
+    let j;
     try {
-      const j = await api({akcja:'zakupy_wyslij', strefa:cfg.strefa, kto:S.osoba ? S.osoba.imie : '', kto_nr:S.osoba ? (S.osoba.nr || '') : '',
+      j = await api({akcja:'zakupy_wyslij', strefa:cfg.strefa, kto:S.osoba ? S.osoba.imie : '', kto_nr:S.osoba ? (S.osoba.nr || '') : '',
         urzadzenie:cfg.urzadzenie, pozycje:l.map(({p, q}) => ({pozycja_id:p.id, ilosc:q}))});
+    } catch (e) { busyOff(); await info(`<div class="banner" style="border-color:#f04438;color:#b42318"><b>Nie wysłano zamówienia.</b><br>${esc(/fetch|network|Load failed/i.test(e.message || '') ? 'Brak połączenia z internetem lub serwerem.' : (e.message || 'Brak połączenia'))}<br>Spróbuj ponownie za chwilę.</div>`); return false; }
+    busyOff();
+    try {
       D = {pozycje:j.pozycje, pracownicy:j.pracownicy, ruchy:j.ruchy, zgloszenia:j.zgloszenia || [], czas:j.czas}; saveD();
       const bl = j.bledy && j.bledy.length, pom = j.pominiete || [];
       const ok = l.filter(({p}) => otwarteZam(p.id) && !pom.some(t => t.startsWith(p.nazwa + ' –')));
@@ -1012,7 +1030,7 @@ async function wyslijZakupy(l) {
       if (bl) m += `<div class="banner" style="border-color:#f04438;color:#b42318"><b>Błąd wysyłki:</b><br>${j.bledy.map(esc).join('<br>')}</div>`;
       if (m) await info(m); else toast('Nic nie wysłano', true);
       return !bl && !!j.wyslane;
-    } catch (e) { toast('Nie wysłano: ' + e.message, true); return false; }
+    } catch (e) { toast('Błąd: ' + e.message, true); return false; }
   }
   let bledy = 0;
   for (const {p, q} of l) {
@@ -1054,7 +1072,8 @@ const ACT = {
   goKat: () => { S.tryb = 'pobierz'; go('kat'); },
   goZam: () => { S.tryb = 'zamow'; go('kat'); },
   zamowJedno: async () => {
-    const p = poz(S.poz); if (!p || !S.osoba) return;
+    const p = poz(S.poz); if (!p) return;
+    if (!S.osoba) { toast('Sesja wygasła – zeskanuj identyfikator ponownie', true); go('start'); return; }
     const juz = otwarteZam(p.id);
     if (juz) { await info(`<b>${esc(p.nazwa)}</b> jest już zamówione.<div class="mute" style="font-size:18px;margin-top:10px">${num(juz.ilosc)} ${esc(juz.jednostka || jedn(p))} · ${esc(juz.status || 'Oczekujące')} · zgłosił: ${esc(juz.pracownik || '')}</div>`); return; }
     if (!(await ask(`Zamówić <b>${S.ilosc} ${esc(jedn(p))}</b> – ${esc(p.nazwa)}?<div class="mute" style="font-size:18px;margin-top:10px">Zgłoszenie trafi do Zakupy-TPV (zgłasza: ${esc(S.osoba.imie)}).</div>`, 'Zamów', 'o'))) return;
@@ -1066,7 +1085,8 @@ const ACT = {
   plus: () => { S.ilosc++; render(); }, minus: () => { S.ilosc = Math.max(1, S.ilosc - 1); render(); },
   szybko: v => { S.ilosc = +v; render(); },
   zatwierdz: async () => {
-    const p = poz(S.poz); if (!p || !S.osoba) return;
+    const p = poz(S.poz); if (!p) return;
+    if (!S.osoba) { toast('Sesja wygasła – zeskanuj identyfikator ponownie', true); go('start'); return; }
     const zw = zwykle(p.id), duze = S.ilosc > zw.prog;
     if (duze && !(await ask(`To więcej niż zwykle: <b>${S.ilosc} ${esc(jedn(p))}</b> – ${esc(p.nazwa)}.<div class="mute" style="font-size:18px;margin-top:10px">${zw.sr ? `Zwykle bierze się około ${zw.sr} ${esc(jedn(p))} naraz.` : 'Duża ilość jak na jedno pobranie.'} Na pewno tyle?</div>`, 'Tak, biorę', 'o'))) return;
     const [m] = ruchy([{typ:'WYDANIE', pozycja_id:p.id, ilosc:S.ilosc, uwagi:duze ? `duże pobranie (zwykle ~${zw.sr || '?'})` : ''}]);
@@ -1198,9 +1218,19 @@ const ACT = {
 };
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b) return;
+  if (busyN || b.disabled) return;
   if (b.blur) b.blur(); // fokus zostaje na stronie – czytnik kart zawsze działa
-  const f = ACT[b.dataset.a]; if (f) f(b.dataset.v == null ? '' : b.dataset.v, b, e);
+  const f = ACT[b.dataset.a]; if (!f) return;
+  try {
+    const r = f(b.dataset.v == null ? '' : b.dataset.v, b, e);
+    if (r && r.catch) r.catch(err => { busyN = 0; $('#busy').classList.remove('on'); toast('Błąd: ' + (err.message || err), true); });
+  } catch (err) { toast('Błąd: ' + (err.message || err), true); }
 });
+// Wyraźna reakcja na dotyk (na ekranie dotykowym :active bywa niewidoczne)
+document.addEventListener('pointerdown', e => {
+  const b = e.target.closest('[data-a],button'); if (!b || b.disabled) return;
+  b.classList.add('tap'); setTimeout(() => b.classList.remove('tap'), 180);
+}, true);
 document.addEventListener('input', e => {
   const mk = e.target.dataset && e.target.dataset.mm;
   if (mk) { const pid = e.target.dataset.id; S.inwMM = S.inwMM || {};
