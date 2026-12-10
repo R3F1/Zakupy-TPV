@@ -157,6 +157,9 @@ tr.tap:active td{background:#f5f8ff}
 input:focus,select:focus{outline:2px solid var(--acc);outline-offset:1px}
 input.inw{width:130px;height:52px;font-size:22px;text-align:right;border-radius:8px;border:1px solid var(--line);padding:0 10px}
 input.inw.ch{border-color:var(--warn);background:var(--warn-bg)}
+body.test header{border-bottom-color:#f59e0b;background:repeating-linear-gradient(135deg,var(--dark) 0 22px,#3b2a08 22px 44px)}
+body.test::after{content:'TRYB TESTOWY – nic nie trafia do arkusza ani do Zakupy-TPV';position:fixed;left:50%;bottom:10px;transform:translateX(-50%);background:#f59e0b;color:#1f1300;font-weight:800;font-size:17px;padding:8px 18px;border-radius:999px;z-index:60;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.tlog{font-size:16px}.tlog td{vertical-align:top;white-space:pre-line}
 #modal{position:fixed;inset:0;background:rgba(16,24,40,.55);display:none;align-items:center;justify-content:center;z-index:50}
 #modal.on{display:flex}
 .mbox{background:#fff;border-radius:12px;padding:24px 26px;min-width:480px;max-width:92vw;max-height:90vh;overflow:auto;box-shadow:0 20px 48px rgba(16,24,40,.25)}
@@ -386,7 +389,11 @@ function ustawMotyw() {
 }
 ustawMotyw();
 const saveD = () => { localStorage.setItem(K.data, JSON.stringify(D)); localStorage.setItem(K.q, JSON.stringify(Q)); };
-const online = () => !!(cfg.url && cfg.klucz);
+// Tryb testowy: nic nie wychodzi do arkusza ani Zakupy-TPV; wszystko trafia do dziennika testu, po wyłączeniu dane wracają
+let T = load('mgz_test', null);
+const testOn = () => !!(T && T.on);
+const saveT = () => localStorage.setItem('mgz_test', JSON.stringify(T));
+const online = () => testOn() || !!(cfg.url && cfg.klucz);
 
 /* ---------- pomocnicze ---------- */
 const IC = {
@@ -510,7 +517,31 @@ function zapiszLudzi(lista) {
 
 /* ---------- synchronizacja ---------- */
 let syncing = false, syncErr = '';
+function apiTest(body) {
+  const wynik = () => ({ok:true, pozycje:D.pozycje, pracownicy:D.pracownicy, ruchy:D.ruchy, zgloszenia:D.zgloszenia || [], czas:new Date().toISOString()});
+  const wpis = {czas:new Date().toISOString(), akcja:body.akcja, osoba:S.osoba ? S.osoba.imie : '', opis:''};
+  let ex = {};
+  if (body.akcja === 'ruchy') {
+    wpis.opis = body.ruchy.map(r => `${r.typ} · ${(poz(r.pozycja_id) || {}).nazwa || r.pozycja_id} · ${fmt(r.ilosc)}${r.uwagi ? ' · ' + r.uwagi : ''}`).join('\n');
+    ex = {przyjete:body.ruchy.map(r => r.id)};
+  } else if (body.akcja === 'zakupy_wyslij') {
+    const pom = [], ok = [];
+    body.pozycje.forEach(x => { const p = poz(x.pozycja_id) || {nazwa:x.pozycja_id}; if (otwarteZam(x.pozycja_id)) pom.push(p.nazwa + ' – już zamówione'); else ok.push([p, x.ilosc]); });
+    ok.forEach(([p, q]) => {
+      const zid = 'test-' + uid().slice(0, 6);
+      D.zgloszenia.push({id:zid, czas:new Date().toISOString(), pozycja_id:p.id, produkt:p.nazwa, ilosc:q, jednostka:p.jednostka || 'PCS', kto:body.kto, pracownik:body.kto, strefa:body.strefa, status:'Oczekujące', powod:'', zakupy_id:'', status_czas:'', przyjete:''});
+      const r = {id:'zgl-' + zid, typ:'ZAMOWIONE', pozycja_id:p.id, ilosc:q, data:new Date().toISOString(), pracownik:body.kto, uwagi:'zgłoszone do Zakupy-TPV (TEST)', urzadzenie:cfg.urzadzenie, zgloszenie_id:zid};
+      applyRuch(r);
+    });
+    wpis.opis = 'ZAMÓWIENIE do Zakupy-TPV (strefa ' + body.strefa + '): ' + ok.map(([p, q]) => `${p.nazwa} × ${q}`).join(', ') + (pom.length ? ' | pominięte: ' + pom.join(', ') : '');
+    ex = {wyslane:ok.length, bledy:[], pominiete:pom};
+  } else if (body.akcja === 'pobierz' || body.akcja === 'zakupy_odswiez') return wynik();
+  else wpis.opis = JSON.stringify(body).slice(0, 300);
+  T.log.unshift(wpis); T.log = T.log.slice(0, 200); saveT();
+  return Object.assign(wynik(), ex);
+}
 async function api(body) {
+  if (testOn()) { await new Promise(r => setTimeout(r, 400)); return apiTest(body); }
   const r = await fetch(cfg.url, {method:'POST', body:JSON.stringify(Object.assign({}, body, {klucz:cfg.klucz})),
     headers:{'Content-Type':'text/plain;charset=utf-8'}});
   const j = await r.json();
@@ -534,6 +565,7 @@ async function sync() {
 }
 function syncUI() {
   const dot = $('#dot'), t = $('#syncTxt');
+  if (testOn()) { dot.className = 'dot wait'; t.textContent = 'TRYB TESTOWY'; return; }
   if (!online()) { dot.className = 'dot'; t.textContent = 'Tryb lokalny'; return; }
   if (syncing) { dot.className = 'dot wait'; t.textContent = 'Synchronizuję…'; return; }
   if (syncErr) { dot.className = 'dot err'; t.textContent = Q.length ? `Offline – czeka ${Q.length}` : 'Offline'; return; }
@@ -934,7 +966,7 @@ E.zgl = () => {
 };
 
 /* ---------- ADMIN ---------- */
-const TABS = {przyjecie:'Przyjęcie dostawy', inw:'Stany i minima', rozb:'Rozbieżności', pozycje:'Pozycje', pracownicy:'Pracownicy', ranking:'Ranking zużycia', dane:'Import / eksport', ust:'Ustawienia'};
+const TABS = {przyjecie:'Przyjęcie dostawy', inw:'Stany i minima', rozb:'Rozbieżności', test:'Tryb testowy', pozycje:'Pozycje', pracownicy:'Pracownicy', ranking:'Ranking zużycia', dane:'Import / eksport', ust:'Ustawienia'};
 E.admin = () => {
   if (!S.admin) return E.start();
   const t = S.tab;
@@ -957,6 +989,17 @@ A.rozb = () => {
   return `<div class="banner">Pobrania, przy których w systemie było za mało towaru. Sprawdź, czy nie czeka nieprzyjęta dostawa albo czy stan był dobrze wpisany (Stany i minima).</div>
     <table><thead><tr><th>Kiedy</th><th>Kto</th><th>Pozycja</th><th class="num">Pobrał</th><th>Uwagi</th></tr></thead><tbody>
     ${l.map(r => `<tr><td>${dt(r.data)}</td><td>${esc(r.pracownik || '')}</td><td>${esc(r.pozycja || (poz(r.pozycja_id) || {}).nazwa || '')}</td><td class="num"><b>${fmt(r.ilosc)}</b></td><td>${esc(r.uwagi || '')}</td></tr>`).join('')}</tbody></table>`;
+};
+A.test = () => {
+  const on = testOn(), l = (T && T.log) || [];
+  return `<div class="card"><div class="row" style="align-items:center;gap:18px">
+      <div style="flex:1"><b style="font-size:22px">Tryb testowy: ${on ? '<span style="color:#d97706">WŁĄCZONY</span>' : 'wyłączony'}</b>
+      <div class="mute" style="font-size:17px;margin-top:6px">Pobrania, zwroty, zamówienia i zmiany działają jak zwykle, ale <b>nic nie idzie do arkusza ani do Zakupy-TPV</b>. Wszystko zapisuje się w dzienniku poniżej. Po wyłączeniu stany i zamówienia wracają do stanu sprzed testu.</div></div>
+      <button class="btn ${on ? 'p' : 'o'}" data-a="testPrzel">${on ? 'Wyłącz test' : 'Włącz test'}</button></div></div>
+    <h3>Dziennik testu (${l.length})</h3>
+    ${l.length ? `<div class="row" style="margin-bottom:10px"><button class="btn sm" data-a="testKopiuj">${ic('save')}Kopiuj dziennik</button><button class="btn sm" data-a="testCzysc">Wyczyść dziennik</button></div>
+    <table class="tlog"><thead><tr><th>Kiedy</th><th>Kto</th><th>Co by poszło</th></tr></thead><tbody>
+    ${l.map(w => `<tr><td>${dt(w.czas).slice(11)}</td><td>${esc(w.osoba)}</td><td>${esc(w.opis)}</td></tr>`).join('')}</tbody></table>` : '<div class="card mute">Pusto – włącz test i zrób pobranie albo zamówienie.</div>'}`;
 };
 A.ranking = () => {
   const O = okresy(), k = S.rOkres || 'mies', [nazwa, od, doo] = O[k], z = zuzycie(od, doo);
@@ -1066,6 +1109,7 @@ function render() {
   $('#app').innerHTML = html;
   $('#hBack').style.visibility = S.ekran === 'start' ? 'hidden' : 'visible';
   $('#hHome').style.visibility = S.ekran === 'start' ? 'hidden' : 'visible';
+  document.body.classList.toggle('test', testOn());
   $('#hUser').innerHTML = S.osoba ? `<div class="user"><span class="av">${esc(String(S.osoba.imie).split(/\s+/).map(x => x[0] || '').join('').slice(0, 2).toUpperCase())}</span>${esc(S.osoba.imie)} <button class="hbtn" data-a="wyloguj">Wyloguj</button></div>` : '';
   syncUI();
 }
@@ -1225,6 +1269,23 @@ const ACT = {
   zuzExcel: () => { const O = okresy(), [n, od, doo] = O[S.okres]; const z = zuzycie(od, doo);
     xlsx(`Zuzycie_${S.okres}_${dzis()}.xlsx`, zuzArk(z, n)); },
   admin: async () => { if (await wymagajAdmin()) go('admin'); },
+  testPrzel: async () => {
+    if (!testOn()) {
+      if (Q.length && !(await ask(`W kolejce czeka ${Q.length} niewysłanych wpisów. Zostaną zachowane i wysłane po wyłączeniu testu. Włączyć test?`, 'Włącz test', 'o'))) return;
+      T = {on:true, od:new Date().toISOString(), snap:{D:JSON.parse(JSON.stringify(D)), Q:JSON.parse(JSON.stringify(Q))}, log:(T && T.log) || []};
+      Q.length = 0; saveT(); saveD(); toast('Tryb testowy włączony');
+    } else {
+      const s = T.snap || {}; T.on = false; delete T.snap; saveT();
+      if (s.D) D = s.D; Q.length = 0; (s.Q || []).forEach(x => Q.push(x)); saveD();
+      toast('Tryb testowy wyłączony – dane wróciły sprzed testu'); sync();
+    }
+    render();
+  },
+  testCzysc: () => { if (T) { T.log = []; saveT(); } render(); },
+  testKopiuj: async () => {
+    const txt = ((T && T.log) || []).slice().reverse().map(w => `${dt(w.czas)} | ${w.osoba} | ${w.opis}`).join('\n');
+    try { await navigator.clipboard.writeText(txt); toast('Skopiowano dziennik'); } catch (e) { toast('Nie udało się skopiować', true); }
+  },
   admOut: () => { S.admin = false; go('start'); },
   tab: v => { S.tab = v; render(); },
   admKat: v => { S.admKat = v; render(); },
