@@ -207,6 +207,7 @@ const saveCfg = () => localStorage.setItem(K.cfg, JSON.stringify(cfg));
   cfg.url = /^https:/.test(u) ? u : 'https://script.google.com/macros/s/' + u + '/exec';
   cfg.klucz = h.get('k');
   if (h.get('n')) cfg.urzadzenie = h.get('n');
+  if (h.get('p')) cfg.pin = h.get('p');
   localStorage.setItem('mgz_cfg', JSON.stringify(cfg));
   history.replaceState(null, '', location.pathname);
 })();
