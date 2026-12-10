@@ -447,7 +447,7 @@ function applyRuch(m) {
   const p = poz(m.pozycja_id); if (!p) return;
   const st = num(p.stan), wd = num(p.w_drodze), il = num(m.ilosc); let ilo = il;
   switch (m.typ) {
-    case 'WYDANIE': p.stan = st - il; break;
+    case 'WYDANIE': p.stan = Math.max(0, st - il); break;
     case 'ZWROT': p.stan = st + il; break;
     case 'PRZYJECIE': p.stan = st + il; p.w_drodze = Math.max(0, wd - il); break;
     case 'INWENTARYZACJA': p.stan = il; ilo = il - st; break;

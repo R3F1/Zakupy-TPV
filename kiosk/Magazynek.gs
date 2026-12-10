@@ -228,7 +228,7 @@ function zapiszRuchy(ruchy) {
     const row = P.rows[i];
     const st = Number(row[c.stan]) || 0, wd = Number(row[c.w_drodze]) || 0, il = Number(m.ilosc) || 0;
     let ilosc = il;
-    if (m.typ === 'WYDANIE') row[c.stan] = st - il;
+    if (m.typ === 'WYDANIE') row[c.stan] = Math.max(0, st - il); // stan nigdy poniżej zera
     else if (m.typ === 'ZWROT') row[c.stan] = st + il;
     else if (m.typ === 'PRZYJECIE') { row[c.stan] = st + il; row[c.w_drodze] = Math.max(0, wd - il); if (m.zgloszenie_id) zglPrzyjete.push(m.zgloszenie_id); }
     else if (m.typ === 'INWENTARYZACJA') { row[c.stan] = il; ilosc = il - st; }
