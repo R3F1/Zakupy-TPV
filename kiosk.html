@@ -70,6 +70,12 @@ h3{margin:22px 0 10px;font-size:16px;font-weight:600;color:var(--mute)}
 .tile.pz.kt .s{font-size:18px}
 .tile.pz.kt .ico{width:64px;height:64px;border-radius:14px}
 .tile.pz.kt .ico svg.i{width:36px;height:36px}
+.tile.pz.kt{position:relative;overflow:hidden}
+.kfoto{position:absolute;right:14px;bottom:10px;display:flex;align-items:flex-end;pointer-events:none}
+.kfoto img{width:104px;height:104px;object-fit:contain;filter:drop-shadow(0 4px 6px rgba(0,0,0,.25));margin-left:-34px}
+.kfoto img:first-child{margin-left:0}
+.kfoto.n1 img{width:124px;height:124px}
+.kfoto img:nth-child(2){transform:translateY(-6px)}
 .tile.pz.zm{background:#fff7ed;border-color:#f5c18a}
 .tile.main.zm{background:#c2410c;border-color:#c2410c;color:#fff}
 .tile.main.zm small{color:#fde3cf}
@@ -667,6 +673,10 @@ E.kto = () => {
     || '<p class="mute">Brak pracowników – dodaj w Administracja → Pracownicy.</p>'}</div>`];
 };
 
+function katFoto(lista) {
+  const f = [...new Set(lista.map(p => p.zdjecie).filter(Boolean))].slice(0, 3);
+  return f.length ? `<span class="kfoto n${f.length}">${f.map(z => `<img src="${z}" alt="">`).join('')}</span>` : '';
+}
 E.kat = () => {
   if (!S.osoba) return E.start();
   const od = Date.now() - 90 * 864e5, licz = {};
@@ -679,8 +689,8 @@ E.kat = () => {
   if (zam) h += `<div class="banner" style="background:#fff7ed;border-color:#f5c18a;color:#9a3412">Tryb <b>zamawiania</b>: wybierz materiał i ilość – pójdzie zgłoszenie do Zakupy-TPV (stan się nie zmienia).</div>`;
   if (czeste.length) h += `<h3>Ostatnio pobierane</h3><div class="grid kg">${czeste.map(tileP).join('')}</div><h3>Kategorie</h3>`;
   h += `<div class="grid kg">${zam ? '' : `<button class="tile pz kt zm" style="--k:#c2410c;--kb:#ffedd5" data-a="goZam"><span class="top"><span class="ico">${ic('cart')}</span><span class="t">Zamów materiał</span></span><span class="s">brakuje? zgłoś do Zakupy-TPV</span></button>`}${Object.keys(kats).sort((a, b) => a.localeCompare(b, 'pl')).map(k =>
-    { const r = rodzaj(null, k); return `<button class="tile pz kt" style="--k:${r.k};--kb:${r.kb}" data-a="kat" data-v="${esc(k)}"><span class="top"><span class="ico">${ic(r.ic)}</span><span class="t">${esc(k)}</span></span><span class="s">${kats[k]} pozycji</span></button>`; }).join('')}
-    <button class="tile pz kt" style="--k:#475467;--kb:#eef0f3" data-a="kat" data-v=""><span class="top"><span class="ico">${ic('list')}</span><span class="t">Wszystkie</span></span><span class="s">${aktywne().length} pozycji</span></button></div>`;
+    { const r = rodzaj(null, k); return `<button class="tile pz kt" style="--k:${r.k};--kb:${r.kb}" data-a="kat" data-v="${esc(k)}"><span class="top"><span class="ico">${ic(r.ic)}</span><span class="t">${esc(k)}</span></span><span class="s">${kats[k]} pozycji</span>${katFoto(aktywne().filter(p => (p.kategoria || 'Inne') === k))}</button>`; }).join('')}
+    <button class="tile pz kt" style="--k:#475467;--kb:#eef0f3" data-a="kat" data-v=""><span class="top"><span class="ico">${ic('list')}</span><span class="t">Wszystkie</span></span><span class="s">${aktywne().length} pozycji</span>${katFoto(Object.keys(kats).map(k => aktywne().find(p => (p.kategoria || 'Inne') === k && p.zdjecie)).filter(Boolean))}</button></div>`;
   if (!zam && aktywne().some(p => p.kod)) h = `<div class="banner" style="background:var(--info-bg);border-color:var(--info-bd);color:#194185">Możesz też zeskanować kod kreskowy z opakowania pozycji.</div>` + h;
   return [zam ? 'Zamów materiał' : 'Wybór materiału', h];
 };
