@@ -76,6 +76,15 @@ h3{margin:22px 0 10px;font-size:16px;font-weight:600;color:var(--mute)}
 .tile.pz.kt .ico{width:64px;height:64px;border-radius:14px}
 .tile.pz.kt .ico svg.i{width:36px;height:36px}
 .tile.pz.kt{position:relative;overflow:hidden}
+.pill.zamPill{background:#fff7ed;color:#c2410c;border:1px solid #f5c18a;display:inline-flex;align-items:center;gap:4px}
+.pill.zamPill svg.i{width:15px;height:15px}
+.zamInfo,.zamOk{display:flex;gap:14px;align-items:flex-start;text-align:left;border-radius:14px;padding:16px 18px;margin:14px 0;font-size:20px;background:#fff7ed;border:1px solid #f5c18a;color:#7c2d12}
+.zamOk{background:#ecfdf3;border-color:#abefc6;color:#05603a}
+.zamInfo svg.i,.zamOk svg.i{width:30px;height:30px;flex:none;margin-top:2px}
+.zamInfo .mute,.zamOk .mute{font-size:17px;margin-top:4px}
+html.dark .zamInfo{background:#2a1a0e;border-color:#7c3a10;color:#fdba74}
+html.dark .zamOk{background:#0d2a1d;border-color:#1e6b43;color:#86efac}
+html.dark .pill.zamPill{background:#2a1a0e;color:#fdba74;border-color:#7c3a10}
 .kfoto{position:absolute;right:14px;bottom:10px;display:flex;align-items:flex-end;pointer-events:none}
 .kfoto img{width:104px;height:104px;object-fit:contain;filter:drop-shadow(0 4px 6px rgba(0,0,0,.25));margin-left:-34px}
 .kfoto img:first-child{margin-left:0}
@@ -489,6 +498,11 @@ function ask(tekst, ok = 'Tak', klasa = 'p') {
     modal(`<h2>${tekst}</h2><div class="row" style="justify-content:flex-end;margin-top:22px">
       <button class="btn" data-a="mclose" data-v="0">Anuluj</button><button class="btn ${klasa}" data-a="mclose" data-v="1">${esc(ok)}</button></div>`); });
 }
+// Okienko tylko z informacją (jeden przycisk OK)
+function info(tekst) {
+  return new Promise(res => { modalDone = res;
+    modal(`<h2>${tekst}</h2><div class="row" style="justify-content:flex-end;margin-top:22px"><button class="btn p" data-a="mclose" data-v="1">OK</button></div>`); });
+}
 let toastT;
 function toast(t, err) { const el = $('#toast'); el.textContent = t; el.className = err ? 'err' : ''; el.style.display = 'block';
   clearTimeout(toastT); toastT = setTimeout(() => el.style.display = 'none', 3500); }
@@ -708,7 +722,15 @@ function tileP(p) {
   const r = rodzaj(p), rz = rozmiar(p);
   return `<button class="tile pz ${s}" style="--k:${r.k};--kb:${r.kb}" data-a="poz" data-v="${esc(p.id)}">
     <span class="top">${p.zdjecie ? `<img class="foto" src="${esc(p.zdjecie)}" alt="">` : `<span class="ico">${ic(r.ic)}</span>`}${rz ? `<span class="rozm">${rz}</span>` : ''}</span><span class="t">${esc(p.nazwa)}</span>
-    <span class="bot"><span class="pill ${s}">${fmt(p.stan)} ${esc(jedn(p))}</span><span class="kk">${esc(p.kategoria || '')}</span></span></button>`;
+    <span class="bot"><span class="pill ${s}">${fmt(p.stan)} ${esc(jedn(p))}</span>${otwarteZam(p.id) ? `<span class="pill zamPill">${ic('cart')}zamówione</span>` : ''}<span class="kk">${esc(p.kategoria || '')}</span></span></button>`;
+}
+// Karta „już zamówione” dla pozycji z otwartym zgłoszeniem
+function zamInfo(p) {
+  const z = otwarteZam(p.id); if (!z) return '';
+  const d = z.czas ? new Date(z.czas) : null;
+  return `<div class="zamInfo">${ic('cart')}<div><b>Już zamówione: ${fmt(z.ilosc)} ${esc(z.jednostka || jedn(p))}</b> · status: <b>${esc(z.status || 'Oczekujące')}</b>
+    <div class="mute">Zgłosił: ${esc(z.pracownik || '')}${d ? ' · ' + d.toLocaleDateString('pl-PL') + ' ' + d.toLocaleTimeString('pl-PL', {hour:'2-digit', minute:'2-digit'}) : ''}${z.zakupy_id ? ' · nr w Zakupy-TPV: ' + esc(z.zakupy_id) : ''}</div>
+    <div class="mute">Kolejne zamówienie będzie możliwe, gdy to zostanie przyjęte na stan albo odrzucone.</div></div></div>`;
 }
 E.poz = () => {
   const l = aktywne().filter(p => !S.kat || (p.kategoria || 'Inne') === S.kat).sort((a, b) => String(a.nazwa).localeCompare(String(b.nazwa), 'pl'));
@@ -725,8 +747,11 @@ E.ile = () => {
     <div class="qty"><button class="qbtn" data-a="minus">−</button><div class="qval">${S.ilosc}</div><button class="qbtn" data-a="plus">+</button></div>
     <div class="quick">${q.map(n => `<button class="${S.ilosc === n ? 'on' : ''}" data-a="szybko" data-v="${n}">${n}</button>`).join('')}</div>
     ${za ? `<div class="banner" style="text-align:center">Na stanie jest mniej (${fmt(p.stan)}). Możesz zatwierdzić – stan trzeba będzie poprawić.</div>` : ''}
+    ${zamInfo(p)}
     <div style="text-align:center">${zam
-      ? `<button class="btn zm" style="min-height:96px;font-size:28px;padding:0 64px" data-a="zamowJedno">${ic('send')}Zamów: ${S.ilosc} ${esc(jedn(p))}</button>`
+      ? (otwarteZam(p.id)
+        ? `<button class="btn" style="min-height:96px;font-size:26px;padding:0 48px" disabled>${ic('cart')}Już zamówione – czeka na realizację</button>`
+        : `<button class="btn zm" style="min-height:96px;font-size:28px;padding:0 64px" data-a="zamowJedno">${ic('send')}Zamów: ${S.ilosc} ${esc(jedn(p))}</button>`)
       : `<button class="btn p" style="min-height:96px;font-size:28px;padding:0 64px" data-a="zatwierdz">${ic('check')}Zatwierdź: ${S.ilosc} ${esc(jedn(p))}</button>`}</div>`];
 };
 
@@ -757,7 +782,7 @@ E.stany = () => {
 
 E.zam = () => {
   const l = doZam().sort((a, b) => String(a.kategoria).localeCompare(String(b.kategoria), 'pl') || String(a.nazwa).localeCompare(String(b.nazwa), 'pl'));
-  l.forEach(p => { if (!(p.id in S.zamSel)) { const q = proponuj(p); S.zamSel[p.id] = {on: q > 0 && !num(p.w_drodze), q: q || 1}; } });
+  l.forEach(p => { if (!(p.id in S.zamSel)) { const q = proponuj(p); S.zamSel[p.id] = {on: q > 0 && !num(p.w_drodze) && !otwarteZam(p.id), q: q || 1}; } });
   let suma = 0, n = 0;
   const rows = l.map(p => { const z = S.zamSel[p.id]; const w = wartPLN(p, z.q); if (z.on) { suma += w; n++; }
     return `<tr><td><button class="chk ${z.on ? 'on' : ''}" data-a="zsel" data-v="${esc(p.id)}">${ic('check')}</button></td>
@@ -979,9 +1004,14 @@ async function wyslijZakupy(l) {
         urzadzenie:cfg.urzadzenie, pozycje:l.map(({p, q}) => ({pozycja_id:p.id, ilosc:q}))});
       D = {pozycje:j.pozycje, pracownicy:j.pracownicy, ruchy:j.ruchy, zgloszenia:j.zgloszenia || [], czas:j.czas}; saveD();
       const bl = j.bledy && j.bledy.length, pom = j.pominiete || [];
-      if (pom.length) await ask(`<b>Nie zamówiono ponownie</b> – to już jest zamówione:<div class="mute" style="font-size:18px;margin-top:10px">${pom.map(esc).join('<br>')}</div>`, 'OK');
-      toast(bl ? `Wysłano ${j.wyslane}, błędy: ${bl}` : j.wyslane ? `Wysłano ${j.wyslane} zgłoszeń do Zakupy-TPV` : 'Nic nowego nie wysłano', !!bl);
-      return !bl;
+      const ok = l.filter(({p}) => otwarteZam(p.id) && !pom.some(t => t.startsWith(p.nazwa + ' –')));
+      let m = '';
+      if (j.wyslane) m += `<div class="zamOk">${ic('check')}<div><b>Zamówienie wysłane do Zakupy-TPV</b><div class="mute" style="font-size:18px;margin-top:6px">${ok.map(({p, q}) => `${esc(p.nazwa)}: <b>${q} ${esc(jedn(p))}</b>`).join('<br>')}</div>
+        <div class="mute" style="font-size:17px;margin-top:8px">Status: Oczekujące. Postęp zobaczysz w „Zamówienia”. Przy pozycji pojawi się znaczek „zamówione”.</div></div></div>`;
+      if (pom.length) m += `<div class="zamInfo">${ic('cart')}<div><b>Nie zamówiono ponownie – to już jest zamówione:</b><div class="mute" style="font-size:18px;margin-top:6px">${pom.map(esc).join('<br>')}</div></div></div>`;
+      if (bl) m += `<div class="banner" style="border-color:#f04438;color:#b42318"><b>Błąd wysyłki:</b><br>${j.bledy.map(esc).join('<br>')}</div>`;
+      if (m) await info(m); else toast('Nic nie wysłano', true);
+      return !bl && !!j.wyslane;
     } catch (e) { toast('Nie wysłano: ' + e.message, true); return false; }
   }
   let bledy = 0;
@@ -1026,7 +1056,7 @@ const ACT = {
   zamowJedno: async () => {
     const p = poz(S.poz); if (!p || !S.osoba) return;
     const juz = otwarteZam(p.id);
-    if (juz) { await ask(`<b>${esc(p.nazwa)}</b> jest już zamówione.<div class="mute" style="font-size:18px;margin-top:10px">${num(juz.ilosc)} ${esc(juz.jednostka || jedn(p))} · ${esc(juz.status || 'Oczekujące')} · zgłosił: ${esc(juz.pracownik || '')}</div>`, 'OK'); return; }
+    if (juz) { await info(`<b>${esc(p.nazwa)}</b> jest już zamówione.<div class="mute" style="font-size:18px;margin-top:10px">${num(juz.ilosc)} ${esc(juz.jednostka || jedn(p))} · ${esc(juz.status || 'Oczekujące')} · zgłosił: ${esc(juz.pracownik || '')}</div>`); return; }
     if (!(await ask(`Zamówić <b>${S.ilosc} ${esc(jedn(p))}</b> – ${esc(p.nazwa)}?<div class="mute" style="font-size:18px;margin-top:10px">Zgłoszenie trafi do Zakupy-TPV (zgłasza: ${esc(S.osoba.imie)}).</div>`, 'Zamów', 'o'))) return;
     if (await wyslijZakupy([{p, q:S.ilosc}])) { S.tryb = 'pobierz'; go('start'); }
   },
