@@ -210,7 +210,11 @@ html.dark .scanfull::before,html.dark .scanfull::after{opacity:.22}
 .foto{width:64px;height:64px;object-fit:contain;flex:none;filter:drop-shadow(0 2px 3px rgba(16,24,40,.18))}
 .tile.pz .foto{width:84px;height:84px;margin:-6px 0 -4px -4px}
 .fotoBig{width:150px;height:150px;object-fit:contain;flex:none;filter:drop-shadow(0 4px 8px rgba(16,24,40,.2))}
-html.dark .foto,html.dark .fotoBig{filter:drop-shadow(0 2px 6px rgba(0,0,0,.6))}
+html.dark .foto,html.dark .fotoBig,html.dark .kfoto img{filter:none;background:linear-gradient(160deg,#ffffff,#e4e9f0);border-radius:16px;padding:6px;box-shadow:0 4px 12px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.6)}
+html.dark .fotoBig{padding:10px;border-radius:20px}
+html.dark .kfoto img{width:92px;height:92px;margin-left:-22px}
+html.dark .kfoto.n1 img{width:112px;height:112px}
+html.dark .kfoto img:first-child{margin-left:0}
 .fotoPrev{display:flex;align-items:center;gap:12px}
 .fotoPrev img{width:72px;height:72px;border-radius:10px;object-fit:cover;border:1px solid var(--line);background:#fff}
 /* ---------- ranking ---------- */
