@@ -88,6 +88,7 @@ function doPost(e) {
       try { wynik.auto = autoZamow(); } catch (err) { wynik.auto_blad = String(err); }
     }
     else if (b.akcja === 'auto_zamow') wynik.auto = autoZamow();
+    else if (b.akcja === 'zgl_usun') wynik.usuniete = usunZgl(b.ids || []);
     else if (b.akcja === 'pozycje') upsert('Pozycje', b.ze_stanem ? b.pozycje || [] : bez(b.pozycje || [], ['stan', 'w_drodze']), true);
     else if (b.akcja === 'pracownicy') upsert('Pracownicy', b.pracownicy || [], false);
     else if (b.akcja === 'zakupy_wyslij') Object.assign(wynik, wyslijDoZakupow(b));
@@ -257,6 +258,17 @@ function zapiszRuchy(ruchy) {
 }
 
 /* ---------- Zakupy-TPV ---------- */
+
+/** Usuwa zgłoszenia z zakładki Zgloszenia (tylko w kiosku; w Zakupy-TPV zostają). */
+function usunZgl(ids) {
+  const T = czytaj('Zgloszenia'), chce = {};
+  ids.forEach(function (i) { chce[String(i)] = true; });
+  let n = 0;
+  for (let i = T.rows.length - 1; i >= 0; i--) {
+    if (chce[String(T.rows[i][0])]) { T.sh.deleteRow(i + 2); n++; }
+  }
+  return n;
+}
 
 /** Otwarte zgłoszenia (nieodrzucone i jeszcze nieprzyjęte na stan), wg pozycja_id. */
 function otwarteZgl() {
