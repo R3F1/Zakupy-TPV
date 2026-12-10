@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Kiosk Magazynek TPV</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%234f8cff'/%3E%3Cstop offset='1' stop-color='%2314b8a6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='1' y='1' width='46' height='46' rx='13' fill='url(%23g)'/%3E%3Cpath d='M24 9.5 37 16.5v15L24 38.5 11 31.5v-15z M11 16.5 24 23.5 37 16.5M24 23.5v15' fill='none' stroke='%23fff' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E">
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <style>
 :root{
@@ -23,7 +24,11 @@ button{font:inherit;color:inherit;border:0;cursor:pointer;background:none}
 svg.i{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 header{height:76px;display:flex;align-items:center;gap:12px;padding:0 20px;background:var(--dark);color:#fff;border-bottom:3px solid var(--acc)}
 header h1{font-size:23px;font-weight:600;margin:0 0 0 6px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.brand{font-size:14px;font-weight:700;letter-spacing:.5px;padding:6px 10px;border:1px solid rgba(255,255,255,.35);border-radius:6px}
+.brand{display:inline-flex;align-items:center;gap:10px;margin-left:4px}
+.brand .logo{width:48px;height:48px;flex:none;filter:drop-shadow(0 3px 8px rgba(20,184,166,.35));animation:logoIn .7s cubic-bezier(.2,.9,.3,1.3)}
+.brand .bt{display:flex;flex-direction:column;line-height:1;font-size:21px;font-weight:800;letter-spacing:1.5px}
+.brand .bt small{font-size:11px;font-weight:600;letter-spacing:2.4px;text-transform:uppercase;opacity:.7;margin-top:4px}
+@keyframes logoIn{from{transform:scale(.6) rotate(-12deg);opacity:0}to{transform:none;opacity:1}}
 .hbtn{border:1px solid rgba(255,255,255,.25);color:#fff;border-radius:8px;height:52px;padding:0 16px;font-size:18px;font-weight:500;display:inline-flex;align-items:center;gap:8px}
 .hbtn:active{background:rgba(255,255,255,.15)}
 .user{border:1px solid rgba(255,255,255,.22);border-radius:8px;height:52px;padding:0 6px 0 8px;display:flex;align-items:center;gap:10px;font-size:18px;font-weight:500}
@@ -259,7 +264,7 @@ html.dark .chk.on{background:var(--ok);color:#0b1a12}
 <header>
   <button class="hbtn" id="hBack" data-a="back"><svg class="i" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>Wstecz</button>
   <button class="hbtn" id="hHome" data-a="home"><svg class="i" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>Start</button>
-  <span class="brand">TPV</span>
+  <span class="brand"><svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="lgB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f8cff"/><stop offset="1" stop-color="#14b8a6"/></linearGradient></defs><rect x="1" y="1" width="46" height="46" rx="13" fill="url(#lgB)"/><path d="M24 9.5 37 16.5v15L24 38.5 11 31.5v-15z" fill="rgba(255,255,255,.16)" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/><path d="M11 16.5 24 23.5 37 16.5M24 23.5v15" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/><path d="M17.5 13 30.5 20v5" fill="none" stroke="#fde68a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="bt">TPV<small>magazyn</small></span></span>
   <h1 id="title">Magazyn MRO</h1>
   <div id="hUser"></div>
   <div class="sync" data-a="syncNow"><span class="dot" id="dot"></span><span id="syncTxt"></span></div>
