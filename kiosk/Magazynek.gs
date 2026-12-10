@@ -241,8 +241,11 @@ function zapiszRuchy(ruchy) {
     if (i === undefined) return;
     const row = P.rows[i];
     const st = Number(row[c.stan]) || 0, wd = Number(row[c.w_drodze]) || 0, il = Number(m.ilosc) || 0;
-    let ilosc = il;
-    if (m.typ === 'WYDANIE') row[c.stan] = Math.max(0, st - il); // stan nigdy poniżej zera
+    let ilosc = il, uw = m.uwagi || '';
+    if (m.typ === 'WYDANIE') { // stan nigdy poniżej zera; pobranie ponad stan oznaczone jako rozbieżność
+      if (il > st && !/ponad stan/.test(uw)) uw = (uw ? uw + '; ' : '') + '⚠ pobrano ponad stan (było ' + st + ')';
+      row[c.stan] = Math.max(0, st - il);
+    }
     else if (m.typ === 'ZWROT') row[c.stan] = st + il;
     else if (m.typ === 'PRZYJECIE') { row[c.stan] = st + il; row[c.w_drodze] = Math.max(0, wd - il); if (m.zgloszenie_id) zglPrzyjete.push(m.zgloszenie_id); }
     else if (m.typ === 'INWENTARYZACJA') { row[c.stan] = il; ilosc = il - st; }
@@ -256,7 +259,7 @@ function zapiszRuchy(ruchy) {
     const rec = {
       id: m.id, data: m.data ? new Date(m.data) : new Date(), typ: m.typ, pracownik: m.pracownik || '',
       pracownik_nr: m.pracownik_nr || '', pozycja_id: m.pozycja_id, pozycja: row[c.nazwa], ilosc: ilosc,
-      stan_po: row[c.stan], uwagi: m.uwagi || '', urzadzenie: m.urzadzenie || '', zgloszenie_id: m.zgloszenie_id || ''
+      stan_po: row[c.stan], uwagi: uw, urzadzenie: m.urzadzenie || '', zgloszenie_id: m.zgloszenie_id || ''
     };
     nowe.push(R.h.map(function (k) { return rec[k] === undefined ? '' : rec[k]; }));
   });
