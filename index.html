@@ -1671,13 +1671,8 @@
         priorytet: ''
     };
 
-    const users = {
-        'lider lcm': { haslo: 'USUNIETE', rola: 'lider', nazwa: 'Lider LCM' },
-        'lider lcdr': { haslo: 'USUNIETE', rola: 'lider', nazwa: 'Lider LCDR' },
-        'lider ocr': { haslo: 'USUNIETE', rola: 'lider', nazwa: 'Lider OCR' },
-        'kierownik': { haslo: 'USUNIETE', rola: 'kierownik', nazwa: 'Kierownik' },
-        'łukasz': { haslo: 'USUNIETE', rola: 'lukasz', nazwa: 'Łukasz' }
-    };
+    // Hasła są w ukrytej zakładce "Hasla" arkusza Magazynek TPV; sprawdza je skrypt (nie ma ich w tym pliku).
+    const LOGIN_URL = 'https://script.google.com/macros/s/AKfycbyOSDGOX1Bqm2KhNGBjVZyRfawA5TlmeCo8KM80uKRtk7QSEZBkYG8yMvJUWJixYmoZ/exec';
 
     const pageMeta = {
         dashboard: ['Panel główny', 'Najważniejsze informacje o aktualnych zakupach.'],
@@ -1719,15 +1714,28 @@
         if (sidebarIcon) sidebarIcon.className = isDark ? 'bi bi-sun' : 'bi bi-moon-stars';
     }
 
-    document.getElementById('loginForm').addEventListener('submit', function(e) {
+    document.getElementById('loginForm').addEventListener('submit', async function(e) {
         e.preventDefault();
         const inputLogin = document.getElementById('loginInput').value.trim().toLowerCase();
         const pass = document.getElementById('passInput').value;
         const remember = document.getElementById('rememberMe').checked;
+        const btn = this.querySelector('button[type="submit"]');
+        const btnHtml = btn ? btn.innerHTML : '';
+        if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Sprawdzanie...'; }
+        let wynik = null;
+        try {
+            const r = await fetch(LOGIN_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({ akcja: 'login', login: inputLogin, haslo: pass }) });
+            wynik = await r.json();
+        } catch (err) {
+            wynik = { ok: false, blad: 'Brak połączenia z serwerem logowania. Spróbuj ponownie.' };
+        } finally {
+            if (btn) { btn.disabled = false; btn.innerHTML = btnHtml; }
+        }
 
-        if (users[inputLogin] && users[inputLogin].haslo === pass) {
-            const rola = users[inputLogin].rola;
-            const ladnaNazwa = users[inputLogin].nazwa;
+        if (wynik && wynik.ok) {
+            const rola = wynik.rola;
+            const ladnaNazwa = wynik.nazwa;
 
             if (remember) {
                 localStorage.setItem('userRole', rola);
@@ -1747,7 +1755,7 @@
                 { transform: 'translateX(8px)' },
                 { transform: 'translateX(0)' }
             ], { duration: 280 });
-            showToast('Błędny identyfikator lub hasło.', 'danger');
+            showToast((wynik && wynik.blad) || 'Błędny identyfikator lub hasło.', 'danger');
         }
     });
 

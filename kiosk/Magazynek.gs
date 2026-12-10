@@ -74,7 +74,9 @@ function doGet(e) {
 function doPost(e) {
   let b;
   try { b = JSON.parse(e.postData.contents); } catch (x) { return out({ ok: false, blad: 'Zły JSON' }); }
+  if (b.akcja === 'login') return out(logowanie(b));
   if (b.klucz !== KLUCZ) return out({ ok: false, blad: 'Zły klucz' });
+  if (b.akcja === 'hasla') return out(ustawHasla(b.konta || []));
   const lock = LockService.getScriptLock();
   lock.waitLock(28000);
   try {
@@ -93,6 +95,50 @@ function doPost(e) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/* ---------- logowanie do strony Zakupy-TPV (hasła w ukrytej zakładce "Hasla") ---------- */
+
+function logowanie(b) {
+  const login = String(b.login || '').trim().toLowerCase();
+  const haslo = String(b.haslo || '');
+  if (!login || !haslo) return { ok: false, blad: 'Podaj login i hasło' };
+  const cache = CacheService.getScriptCache(), ck = 'blad_' + Utilities.base64EncodeWebSafe(login).slice(0, 200);
+  const proby = Number(cache.get(ck) || 0);
+  if (proby >= 8) return { ok: false, blad: 'Za dużo prób. Spróbuj za 10 minut.' };
+  const sh = SpreadsheetApp.getActive().getSheetByName('Hasla');
+  if (!sh) return { ok: false, blad: 'Brak zakładki Hasla' };
+  const v = sh.getDataRange().getDisplayValues(); v.shift();
+  for (let i = 0; i < v.length; i++) {
+    if (String(v[i][0]).trim().toLowerCase() === login && String(v[i][1]) === haslo && String(v[i][4] || 'TAK').toUpperCase() !== 'NIE') {
+      cache.remove(ck);
+      return { ok: true, rola: String(v[i][2]), nazwa: String(v[i][3] || v[i][0]) };
+    }
+  }
+  cache.put(ck, String(proby + 1), 600);
+  Utilities.sleep(700);
+  return { ok: false, blad: 'Błędny identyfikator lub hasło.' };
+}
+
+/** Akcja "hasla" (z kluczem): dopisuje/aktualizuje konta w zakładce Hasla. */
+function ustawHasla(konta) {
+  const ss = SpreadsheetApp.getActive();
+  let sh = ss.getSheetByName('Hasla');
+  if (!sh) {
+    sh = ss.insertSheet('Hasla');
+    sh.appendRow(['login', 'haslo', 'rola', 'nazwa', 'aktywne']);
+    sh.setFrozenRows(1); sh.getRange(1, 1, 1, 5).setFontWeight('bold');
+    sh.getRange(1, 1, sh.getMaxRows(), 2).setNumberFormat('@');
+    sh.hideSheet();
+  }
+  const v = sh.getDataRange().getValues(), idx = {};
+  v.forEach(function (r, i) { if (i) idx[String(r[0]).trim().toLowerCase()] = i + 1; });
+  konta.forEach(function (k) {
+    const l = String(k.login || '').trim().toLowerCase(); if (!l) return;
+    const row = [l, String(k.haslo || ''), k.rola || '', k.nazwa || '', k.aktywne || 'TAK'];
+    if (idx[l]) sh.getRange(idx[l], 1, 1, 5).setValues([row]); else { sh.appendRow(row); idx[l] = sh.getLastRow(); }
+  });
+  return { ok: true, kont: Object.keys(idx).length };
 }
 
 function bez(lista, pola) {
