@@ -491,7 +491,7 @@ function ruchy(lista) {
   const ms = lista.map(x => Object.assign({id:uid(), data:new Date().toISOString(), urzadzenie:cfg.urzadzenie,
     pracownik:S.osoba ? S.osoba.imie : '', pracownik_nr:S.osoba ? (S.osoba.nr || '') : '', uwagi:''}, x));
   ms.forEach(applyRuch);
-  if (online()) Q.push({akcja:'ruchy', ruchy:ms});
+  if (online() || !SERWER) Q.push({akcja:'ruchy', ruchy:ms}); // bez połączenia czekają w kolejce do „Połącz z arkuszem”
   saveD(); sync(); return ms;
 }
 function zapiszPozycje(lista) {
@@ -1150,8 +1150,14 @@ const ACT = {
     catch (e) { j = {ok:false, blad:'Brak połączenia z internetem'}; }
     busyOff();
     if (!j.ok) { toast(j.blad || 'Nie udało się połączyć', true); return; }
-    cfg.url = DEF_URL; cfg.klucz = j.klucz; if (j.pin) cfg.pin = j.pin; saveCfg();
-    toast('Połączono z arkuszem'); await sync(); render();
+    // pobrania zrobione bez połączenia (nowsze niż ostatnie dane z arkusza) – dosyłamy; arkusz pomija powtórzone id
+    const wKolejce = new Set(Q.flatMap(x => (x.ruchy || []).map(r => String(r.id))));
+    const lok = (D.ruchy || []).filter(r => r.urzadzenie !== 'demo' && !wKolejce.has(String(r.id)) && (!D.czas || new Date(r.data) > new Date(D.czas)));
+    if (lok.length) Q.unshift({akcja:'ruchy', ruchy:lok});
+    const dosl = [...lok, ...Q.flatMap(x => x === Q[0] && lok.length ? [] : (x.ruchy || []))];
+    cfg.url = DEF_URL; cfg.klucz = j.klucz; if (j.pin) cfg.pin = j.pin; saveCfg(); saveD();
+    await sync(); render();
+    await info(`<div class="zamOk">${ic('check')}<div><b>Połączono z arkuszem</b>${dosl.length ? `<div class="mute" style="font-size:18px;margin-top:6px">Dosłano ${dosl.length} wpisów zrobionych bez połączenia:<br>${dosl.slice(0, 12).map(r => `${dt(r.data).slice(11)} · ${esc(r.pracownik || '')} · ${esc(r.pozycja || (poz(r.pozycja_id) || {}).nazwa || '')} · ${r.typ === 'WYDANIE' ? '−' : ''}${fmt(r.ilosc)}`).join('<br>')}${dosl.length > 12 ? '<br>…' : ''}</div>` : ''}</div></div>`);
   },
   wpiszId: async () => { const v = await numpad('Wpisz swoje ID'); if (v) skan(v); },
   lista: () => go('kto'),
