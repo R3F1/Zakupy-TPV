@@ -83,7 +83,11 @@ function doPost(e) {
     setup();
     const wynik = { ok: true };
     if (b.akcja === 'pobierz') { /* tylko odczyt */ }
-    else if (b.akcja === 'ruchy') wynik.przyjete = zapiszRuchy(b.ruchy || []);
+    else if (b.akcja === 'ruchy') {
+      wynik.przyjete = zapiszRuchy(b.ruchy || []);
+      try { wynik.auto = autoZamow(); } catch (err) { wynik.auto_blad = String(err); }
+    }
+    else if (b.akcja === 'auto_zamow') wynik.auto = autoZamow();
     else if (b.akcja === 'pozycje') upsert('Pozycje', b.ze_stanem ? b.pozycje || [] : bez(b.pozycje || [], ['stan', 'w_drodze']), true);
     else if (b.akcja === 'pracownicy') upsert('Pracownicy', b.pracownicy || [], false);
     else if (b.akcja === 'zakupy_wyslij') Object.assign(wynik, wyslijDoZakupow(b));
@@ -254,14 +258,44 @@ function zapiszRuchy(ruchy) {
 
 /* ---------- Zakupy-TPV ---------- */
 
+/** Otwarte zgłoszenia (nieodrzucone i jeszcze nieprzyjęte na stan), wg pozycja_id. */
+function otwarteZgl() {
+  const o = {};
+  lista('Zgloszenia').forEach(function (z) {
+    if (z.status !== 'Odrzucone' && !z.przyjete) (o[String(z.pozycja_id)] = o[String(z.pozycja_id)] || []).push(z);
+  });
+  return o;
+}
+
+/** Automatyczne zamawianie: stan <= min i brak otwartego zgłoszenia -> zgłoszenie do Zakupy-TPV. */
+function autoZamow() {
+  const otw = otwarteZgl(), l = [];
+  lista('Pozycje').forEach(function (p) {
+    if (/^(nie|false|0)$/i.test(String(p.aktywna))) return;
+    const s = Number(p.stan) || 0, wd = Number(p.w_drodze) || 0, mn = Number(p.min) || 0, mx = Number(p.max) || 0;
+    if (mn <= 0 || s > mn || otw[String(p.id)]) return;
+    const q = Math.max(0, Math.ceil((mx > mn ? mx : mn * 2) - s - wd));
+    if (q > 0) l.push({ pozycja_id: p.id, ilosc: q });
+  });
+  if (!l.length) return 0;
+  return wyslijDoZakupow({ kto: 'Automat', pozycje: l, urzadzenie: 'automat' }).wyslane;
+}
+
 function wyslijDoZakupow(b) {
   const poz = {}; lista('Pozycje').forEach(function (p) { poz[String(p.id)] = p; });
+  const otw = otwarteZgl();
   const kto = String(b.kto || 'Kiosk magazynek').trim(), ktoZ = kto + ' (kiosk)';
   const strefa = b.strefa || 'LCDR', priorytet = b.priorytet || 'Normalny';
-  const zgl = [], ruchy = [], bledy = [];
+  const zgl = [], ruchy = [], bledy = [], pominiete = [];
   (b.pozycje || []).forEach(function (it) {
     const p = poz[String(it.pozycja_id)], q = Number(it.ilosc) || 0;
     if (!p || q <= 0) return;
+    if (otw[String(p.id)]) {
+      const z = otw[String(p.id)][0];
+      pominiete.push(p.nazwa + ' – już zamówione: ' + z.ilosc + ' ' + (z.jednostka || '') + ', ' + (z.status || 'Oczekujące') + ' (' + z.pracownik + ')');
+      return;
+    }
+    otw[String(p.id)] = [{ ilosc: q, status: 'Oczekujące', pracownik: kto }];
     const cena = Number(p.cena) ? Math.round(Number(p.cena) * q * 100) / 100 : '';
     try {
       const r = UrlFetchApp.fetch(ZAKUPY_URL, {
@@ -279,14 +313,18 @@ function wyslijDoZakupow(b) {
   });
   if (zgl.length) upsert('Zgloszenia', zgl, false);
   if (ruchy.length) zapiszRuchy(ruchy);
-  return { wyslane: zgl.length, bledy: bledy };
+  return { wyslane: zgl.length, bledy: bledy, pominiete: pominiete };
 }
 
 /** Wyzwalacz co 5 min (funkcja start) – odświeża statusy zgłoszeń z Zakupy-TPV. */
 function odswiezStatusy() {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) return 0;
-  try { return odswiezStatusyBezLocka(); } finally { lock.releaseLock(); }
+  try {
+    const n = odswiezStatusyBezLocka();
+    try { autoZamow(); } catch (err) { console.log('autoZamow: ' + err); }
+    return n;
+  } finally { lock.releaseLock(); }
 }
 
 function odswiezStatusyBezLocka() {

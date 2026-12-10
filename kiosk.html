@@ -978,8 +978,9 @@ async function wyslijZakupy(l) {
       const j = await api({akcja:'zakupy_wyslij', strefa:cfg.strefa, kto:S.osoba ? S.osoba.imie : '', kto_nr:S.osoba ? (S.osoba.nr || '') : '',
         urzadzenie:cfg.urzadzenie, pozycje:l.map(({p, q}) => ({pozycja_id:p.id, ilosc:q}))});
       D = {pozycje:j.pozycje, pracownicy:j.pracownicy, ruchy:j.ruchy, zgloszenia:j.zgloszenia || [], czas:j.czas}; saveD();
-      const bl = j.bledy && j.bledy.length;
-      toast(bl ? `Wysłano ${j.wyslane}, błędy: ${bl}` : `Wysłano ${j.wyslane} zgłoszeń do Zakupy-TPV`, !!bl);
+      const bl = j.bledy && j.bledy.length, pom = j.pominiete || [];
+      if (pom.length) await ask(`<b>Nie zamówiono ponownie</b> – to już jest zamówione:<div class="mute" style="font-size:18px;margin-top:10px">${pom.map(esc).join('<br>')}</div>`, 'OK');
+      toast(bl ? `Wysłano ${j.wyslane}, błędy: ${bl}` : j.wyslane ? `Wysłano ${j.wyslane} zgłoszeń do Zakupy-TPV` : 'Nic nowego nie wysłano', !!bl);
       return !bl;
     } catch (e) { toast('Nie wysłano: ' + e.message, true); return false; }
   }
@@ -995,6 +996,18 @@ async function wyslijZakupy(l) {
   ruchy(wyslane.map(({p, q}) => ({typ:'ZAMOWIONE', pozycja_id:p.id, ilosc:q, uwagi:'zgłoszone do Zakupy-TPV'})));
   toast(bledy ? `Błąd wysyłki (${bledy}). Sprawdź sieć.` : `Wysłano ${l.length} zgłoszeń do Zakupy-TPV`, !!bledy);
   return !bledy;
+}
+// Otwarte zgłoszenie do Zakupy-TPV dla pozycji (nieodrzucone i nieprzyjęte na stan)
+function otwarteZam(pid) {
+  return (D.zgloszenia || []).find(z => String(z.pozycja_id) === String(pid) && z.status !== 'Odrzucone' && !z.przyjete) || null;
+}
+// Ile zwykle bierze się naraz (ostatnie 90 dni). Próg „dużego pobrania”: 2× średnia, min. średnia+2; bez historii 10.
+function zwykle(pid) {
+  const od = Date.now() - 90 * 864e5;
+  const l = D.ruchy.filter(r => r.typ === 'WYDANIE' && String(r.pozycja_id) === String(pid) && new Date(r.data) >= od).map(r => num(r.ilosc)).filter(x => x > 0);
+  if (l.length < 3) return {sr:0, prog:10};
+  const sr = l.reduce((a, b) => a + b, 0) / l.length;
+  return {sr:Math.round(sr * 10) / 10, prog:Math.max(Math.ceil(sr * 2), Math.ceil(sr) + 2)};
 }
 function wybraneZam() {
   return doZam().filter(p => S.zamSel[p.id] && S.zamSel[p.id].on).map(p => ({p, q:S.zamSel[p.id].q}));
@@ -1012,6 +1025,8 @@ const ACT = {
   goZam: () => { S.tryb = 'zamow'; go('kat'); },
   zamowJedno: async () => {
     const p = poz(S.poz); if (!p || !S.osoba) return;
+    const juz = otwarteZam(p.id);
+    if (juz) { await ask(`<b>${esc(p.nazwa)}</b> jest już zamówione.<div class="mute" style="font-size:18px;margin-top:10px">${num(juz.ilosc)} ${esc(juz.jednostka || jedn(p))} · ${esc(juz.status || 'Oczekujące')} · zgłosił: ${esc(juz.pracownik || '')}</div>`, 'OK'); return; }
     if (!(await ask(`Zamówić <b>${S.ilosc} ${esc(jedn(p))}</b> – ${esc(p.nazwa)}?<div class="mute" style="font-size:18px;margin-top:10px">Zgłoszenie trafi do Zakupy-TPV (zgłasza: ${esc(S.osoba.imie)}).</div>`, 'Zamów', 'o'))) return;
     if (await wyslijZakupy([{p, q:S.ilosc}])) { S.tryb = 'pobierz'; go('start'); }
   },
@@ -1020,9 +1035,11 @@ const ACT = {
   poz: v => { S.poz = v; S.ilosc = 1; go('ile'); },
   plus: () => { S.ilosc++; render(); }, minus: () => { S.ilosc = Math.max(1, S.ilosc - 1); render(); },
   szybko: v => { S.ilosc = +v; render(); },
-  zatwierdz: () => {
+  zatwierdz: async () => {
     const p = poz(S.poz); if (!p || !S.osoba) return;
-    const [m] = ruchy([{typ:'WYDANIE', pozycja_id:p.id, ilosc:S.ilosc}]);
+    const zw = zwykle(p.id), duze = S.ilosc > zw.prog;
+    if (duze && !(await ask(`To więcej niż zwykle: <b>${S.ilosc} ${esc(jedn(p))}</b> – ${esc(p.nazwa)}.<div class="mute" style="font-size:18px;margin-top:10px">${zw.sr ? `Zwykle bierze się około ${zw.sr} ${esc(jedn(p))} naraz.` : 'Duża ilość jak na jedno pobranie.'} Na pewno tyle?</div>`, 'Tak, biorę', 'o'))) return;
+    const [m] = ruchy([{typ:'WYDANIE', pozycja_id:p.id, ilosc:S.ilosc, uwagi:duze ? `duże pobranie (zwykle ~${zw.sr || '?'})` : ''}]);
     S.ostatni = {id:m.id, imie:S.osoba.imie, nazwa:p.nazwa, ilosc:S.ilosc, stan:p.stan, jedn:jedn(p), pid:p.id};
     S.stos = []; S.ekran = 'start'; go('ok');
   },
