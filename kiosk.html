@@ -480,6 +480,19 @@ function touch() { clearTimeout(idleT); idleT = setTimeout(() => {
 document.addEventListener('pointerdown', touch);
 document.addEventListener('keydown', touch);
 
+// Ekran nie gaśnie i komputer nie blokuje się, dopóki kiosk jest otwarty (Screen Wake Lock, wymaga https).
+let wakeLock = null;
+async function trzymajEkran() {
+  try { if ('wakeLock' in navigator && !wakeLock && document.visibilityState === 'visible') {
+    wakeLock = await navigator.wakeLock.request('screen');
+    wakeLock.addEventListener('release', () => { wakeLock = null; });
+  } } catch (e) { wakeLock = null; }
+}
+trzymajEkran();
+document.addEventListener('visibilitychange', trzymajEkran);
+document.addEventListener('pointerdown', trzymajEkran);
+setInterval(trzymajEkran, 60000);
+
 // Odświeżenie strony co 10 min (nowa wersja kiosku) – tylko na ekranie startowym, bez zalogowanej osoby i bez zaległych wpisów.
 const startT = Date.now();
 setInterval(() => {
