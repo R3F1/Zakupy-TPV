@@ -22,7 +22,7 @@ const ZAKUPY_URL = 'https://script.google.com/macros/s/AKfycbxaocet4gWbk0cF7xe2g
 
 const ARK = {
   Pozycje: ['id', 'kategoria', 'nazwa', 'jednostka', 'stan', 'min', 'max', 'w_drodze', 'cena', 'waluta',
-            'payment_item', 'mpk', 'link', 'aktywna', 'zmieniono', 'kod'],
+            'payment_item', 'mpk', 'link', 'aktywna', 'zmieniono', 'kod', 'zdjecie'],
   Pracownicy: ['id', 'nr', 'imie', 'dzial', 'rola', 'aktywny'],
   Ruchy: ['id', 'data', 'typ', 'pracownik', 'pracownik_nr', 'pozycja_id', 'pozycja', 'ilosc', 'stan_po', 'uwagi', 'urzadzenie', 'zgloszenie_id'],
   Zgloszenia: ['id', 'czas', 'pozycja_id', 'produkt', 'ilosc', 'jednostka', 'kto', 'pracownik', 'strefa', 'status', 'powod',
