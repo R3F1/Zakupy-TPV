@@ -43,7 +43,10 @@ h3{margin:22px 0 10px;font-size:16px;font-weight:600;color:var(--mute)}
 .tile:active{background:#f5f8ff;border-color:var(--acc)}
 .tile .t{font-size:20px;font-weight:600;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .tile .s{font-size:16px;color:var(--mute);margin-top:8px}
-.tile.main{min-height:210px;font-size:25px;font-weight:600}
+.tile.main{min-height:230px;font-size:28px;font-weight:600}
+.tile.main .ico{width:64px;height:64px;border-radius:14px}
+.tile.main .ico svg.i{width:36px;height:36px}
+.grid.big{gap:18px}
 .tile.main small{display:block;font-size:16px;font-weight:400;color:var(--mute);margin-top:4px}
 .ico{width:48px;height:48px;border-radius:10px;display:grid;place-items:center;background:var(--info-bg);color:var(--acc)}
 .ico svg.i{width:26px;height:26px}
@@ -59,6 +62,16 @@ h3{margin:22px 0 10px;font-size:16px;font-weight:600;color:var(--mute)}
 .tile.pz .rozm{margin-left:auto;flex:none;min-width:48px;height:48px;padding:0 8px;border-radius:10px;display:grid;place-items:center;
   font-size:26px;font-weight:800;background:var(--k,#0b5cad);color:#fff}
 .tile.pz .bot{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.grid.kg{grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px}
+.tile.pz.kt{min-height:170px;padding:20px 22px}
+.tile.pz.kt .t{font-size:27px;font-weight:700}
+.tile.pz.kt .s{font-size:18px}
+.tile.pz.kt .ico{width:64px;height:64px;border-radius:14px}
+.tile.pz.kt .ico svg.i{width:36px;height:36px}
+.tile.pz.zm{background:#fff7ed;border-color:#f5c18a}
+.tile.main.zm{background:#c2410c;border-color:#c2410c;color:#fff}
+.tile.main.zm small{color:#fde3cf}
+.tile.main.zm .ico{background:rgba(255,255,255,.18);color:#fff}
 .tile.pz .kk{font-size:14px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pill{display:inline-block;border-radius:6px;padding:3px 10px;font-weight:600;font-size:16px;white-space:nowrap;
   background:var(--ok-bg);color:var(--ok);border:1px solid var(--ok-bd)}
@@ -72,6 +85,7 @@ h3{margin:22px 0 10px;font-size:16px;font-weight:600;color:var(--mute)}
 .btn.p{background:var(--ok);border-color:var(--ok);color:#fff}
 .btn.b{background:var(--acc);border-color:var(--acc);color:#fff}
 .btn.o{background:var(--dark);border-color:var(--dark);color:#fff}
+.btn.zm{background:#c2410c;border-color:#c2410c;color:#fff}
 .btn.r{background:var(--bad);border-color:var(--bad);color:#fff}
 .btn.sm{min-height:54px;font-size:18px;padding:0 18px}
 .btn[disabled]{opacity:.4}
@@ -389,7 +403,7 @@ function zaloguj(o) {
   S.admin = isAdminOsoba(o); S.menu = false;
   go('kat');
 }
-function wyloguj() { S.osoba = null; S.admin = false; go('start'); }
+function wyloguj() { S.osoba = null; S.admin = false; S.tryb = 'pobierz'; go('start'); }
 function znajdzPozycje(kod) {
   const k = String(kod).trim().toUpperCase(); if (!k) return null;
   const n = k.replace(/^0+/, '');
@@ -460,6 +474,7 @@ E.start = () => {
   if (S.osoba) {
     h += `<div class="grid big" style="margin-bottom:16px">
       <button class="tile main primary" data-a="goKat"><span class="ico">${ic('box')}</span><span>Pobranie materiału<small>${esc(S.osoba.imie)}</small></span></button>
+      <button class="tile main zm" data-a="goZam"><span class="ico">${ic('cart')}</span><span>Zamów materiał<small>zgłoszenie do Zakupy-TPV</small></span></button>
       <button class="tile main" data-a="wyloguj"><span class="ico">${ic('logout')}</span><span>Wyloguj<small>zakończ sesję</small></span></button></div>`;
   } else {
     h += `<div class="scan"><span class="ico">${ic('barcode')}</span><div><div class="big">Zeskanuj identyfikator</div>
@@ -491,13 +506,15 @@ E.kat = () => {
     licz[r.pozycja_id] = (licz[r.pozycja_id] || 0) + 1; });
   const czeste = Object.keys(licz).sort((a, b) => licz[b] - licz[a]).map(poz).filter(p => p && aktywne().includes(p)).slice(0, 6);
   const kats = {}; aktywne().forEach(p => { const k = p.kategoria || 'Inne'; kats[k] = (kats[k] || 0) + 1; });
+  const zam = S.tryb === 'zamow';
   let h = '';
-  if (czeste.length) h += `<h3>Ostatnio pobierane</h3><div class="grid">${czeste.map(tileP).join('')}</div><h3>Kategorie</h3>`;
-  h += `<div class="grid">${Object.keys(kats).sort((a, b) => a.localeCompare(b, 'pl')).map(k =>
-    { const r = rodzaj(null, k); return `<button class="tile pz" style="--k:${r.k};--kb:${r.kb}" data-a="kat" data-v="${esc(k)}"><span class="top"><span class="ico">${ic(r.ic)}</span><span class="t">${esc(k)}</span></span><span class="s">${kats[k]} pozycji</span></button>`; }).join('')}
-    <button class="tile pz" style="--k:#475467;--kb:#eef0f3" data-a="kat" data-v=""><span class="top"><span class="ico">${ic('list')}</span><span class="t">Wszystkie</span></span><span class="s">${aktywne().length} pozycji</span></button></div>`;
-  if (aktywne().some(p => p.kod)) h = `<div class="banner" style="background:var(--info-bg);border-color:var(--info-bd);color:#194185">Możesz też zeskanować kod kreskowy z opakowania pozycji.</div>` + h;
-  return ['Wybór materiału', h];
+  if (zam) h += `<div class="banner" style="background:#fff7ed;border-color:#f5c18a;color:#9a3412">Tryb <b>zamawiania</b>: wybierz materiał i ilość – pójdzie zgłoszenie do Zakupy-TPV (stan się nie zmienia).</div>`;
+  if (czeste.length) h += `<h3>Ostatnio pobierane</h3><div class="grid kg">${czeste.map(tileP).join('')}</div><h3>Kategorie</h3>`;
+  h += `<div class="grid kg">${zam ? '' : `<button class="tile pz kt zm" style="--k:#c2410c;--kb:#ffedd5" data-a="goZam"><span class="top"><span class="ico">${ic('cart')}</span><span class="t">Zamów materiał</span></span><span class="s">brakuje? zgłoś do Zakupy-TPV</span></button>`}${Object.keys(kats).sort((a, b) => a.localeCompare(b, 'pl')).map(k =>
+    { const r = rodzaj(null, k); return `<button class="tile pz kt" style="--k:${r.k};--kb:${r.kb}" data-a="kat" data-v="${esc(k)}"><span class="top"><span class="ico">${ic(r.ic)}</span><span class="t">${esc(k)}</span></span><span class="s">${kats[k]} pozycji</span></button>`; }).join('')}
+    <button class="tile pz kt" style="--k:#475467;--kb:#eef0f3" data-a="kat" data-v=""><span class="top"><span class="ico">${ic('list')}</span><span class="t">Wszystkie</span></span><span class="s">${aktywne().length} pozycji</span></button></div>`;
+  if (!zam && aktywne().some(p => p.kod)) h = `<div class="banner" style="background:var(--info-bg);border-color:var(--info-bd);color:#194185">Możesz też zeskanować kod kreskowy z opakowania pozycji.</div>` + h;
+  return [zam ? 'Zamów materiał' : 'Wybór materiału', h];
 };
 function tileP(p) {
   const s = status(p);
@@ -508,19 +525,22 @@ function tileP(p) {
 }
 E.poz = () => {
   const l = aktywne().filter(p => !S.kat || (p.kategoria || 'Inne') === S.kat).sort((a, b) => String(a.nazwa).localeCompare(String(b.nazwa), 'pl'));
-  return [S.kat || 'Wszystkie pozycje', `<div class="grid">${l.map(tileP).join('')}</div>`];
+  return [(S.tryb === 'zamow' ? 'Zamów: ' : '') + (S.kat || 'Wszystkie pozycje'), `<div class="grid kg">${l.map(tileP).join('')}</div>`];
 };
 
 E.ile = () => {
   const p = poz(S.poz); if (!p) return E.start();
   const q = [1, 2, 3, 5, 10, 20];
-  const za = S.ilosc > num(p.stan);
-  return ['Ilość', `<div class="card"><div style="font-size:30px;font-weight:800">${esc(p.nazwa)}</div>
-    <div class="mute" style="margin-top:6px">Na stanie: <b>${fmt(p.stan)} ${esc(jedn(p))}</b> · pobiera: <b>${esc(S.osoba ? S.osoba.imie : '')}</b></div></div>
+  const zam = S.tryb === 'zamow';
+  const za = !zam && S.ilosc > num(p.stan);
+  return [zam ? 'Ilość do zamówienia' : 'Ilość', `<div class="card"><div style="font-size:30px;font-weight:800">${esc(p.nazwa)}</div>
+    <div class="mute" style="margin-top:6px">Na stanie: <b>${fmt(p.stan)} ${esc(jedn(p))}</b>${num(p.w_drodze) ? ` · w drodze: <b>${fmt(p.w_drodze)}</b>` : ''} · ${zam ? 'zamawia' : 'pobiera'}: <b>${esc(S.osoba ? S.osoba.imie : '')}</b></div></div>
     <div class="qty"><button class="qbtn" data-a="minus">−</button><div class="qval">${S.ilosc}</div><button class="qbtn" data-a="plus">+</button></div>
     <div class="quick">${q.map(n => `<button class="${S.ilosc === n ? 'on' : ''}" data-a="szybko" data-v="${n}">${n}</button>`).join('')}</div>
     ${za ? `<div class="banner" style="text-align:center">Na stanie jest mniej (${fmt(p.stan)}). Możesz zatwierdzić – stan trzeba będzie poprawić.</div>` : ''}
-    <div style="text-align:center"><button class="btn p" style="min-height:96px;font-size:28px;padding:0 64px" data-a="zatwierdz">${ic('check')}Zatwierdź: ${S.ilosc} ${esc(jedn(p))}</button></div>`];
+    <div style="text-align:center">${zam
+      ? `<button class="btn zm" style="min-height:96px;font-size:28px;padding:0 64px" data-a="zamowJedno">${ic('send')}Zamów: ${S.ilosc} ${esc(jedn(p))}</button>`
+      : `<button class="btn p" style="min-height:96px;font-size:28px;padding:0 64px" data-a="zatwierdz">${ic('check')}Zatwierdź: ${S.ilosc} ${esc(jedn(p))}</button>`}</div>`];
 };
 
 let doneT;
@@ -741,6 +761,33 @@ async function wymagajAdmin() {
   if (String(p) === String(cfg.pin)) { S.admin = true; return true; }
   toast('Zły PIN', true); return false;
 }
+// Wysyła zgłoszenia [{p, q}] do Zakupy-TPV (przez arkusz albo bezpośrednio). Zwraca true, gdy wszystko poszło.
+async function wyslijZakupy(l) {
+  if (!cfg.zakupyUrl && !online()) { toast('Brak adresu Zakupy-TPV w ustawieniach', true); return false; }
+  if (online()) {
+    toast('Wysyłam do Zakupy-TPV…');
+    try {
+      const j = await api({akcja:'zakupy_wyslij', strefa:cfg.strefa, kto:S.osoba ? S.osoba.imie : '', kto_nr:S.osoba ? (S.osoba.nr || '') : '',
+        urzadzenie:cfg.urzadzenie, pozycje:l.map(({p, q}) => ({pozycja_id:p.id, ilosc:q}))});
+      D = {pozycje:j.pozycje, pracownicy:j.pracownicy, ruchy:j.ruchy, zgloszenia:j.zgloszenia || [], czas:j.czas}; saveD();
+      const bl = j.bledy && j.bledy.length;
+      toast(bl ? `Wysłano ${j.wyslane}, błędy: ${bl}` : `Wysłano ${j.wyslane} zgłoszeń do Zakupy-TPV`, !!bl);
+      return !bl;
+    } catch (e) { toast('Nie wysłano: ' + e.message, true); return false; }
+  }
+  let bledy = 0;
+  for (const {p, q} of l) {
+    try {
+      await fetch(cfg.zakupyUrl, {method:'POST', mode:'no-cors', headers:{'Content-Type':'text/plain;charset=utf-8'},
+        body:JSON.stringify({action:'add', produkt:p.nazwa, strefa:cfg.strefa, ilosc:q, jednostka:p.jednostka || 'PCS', link:p.link || '',
+          kto:(S.osoba ? S.osoba.imie : 'Kiosk magazynek') + ' (kiosk)', priorytet:'Normalny', cena:num(p.cena) ? +(num(p.cena) * q).toFixed(2) : ''})});
+    } catch (e) { bledy++; }
+  }
+  const wyslane = l.slice(0, l.length - bledy);
+  ruchy(wyslane.map(({p, q}) => ({typ:'ZAMOWIONE', pozycja_id:p.id, ilosc:q, uwagi:'zgłoszone do Zakupy-TPV'})));
+  toast(bledy ? `Błąd wysyłki (${bledy}). Sprawdź sieć.` : `Wysłano ${l.length} zgłoszeń do Zakupy-TPV`, !!bledy);
+  return !bledy;
+}
 function wybraneZam() {
   return doZam().filter(p => S.zamSel[p.id] && S.zamSel[p.id].on).map(p => ({p, q:S.zamSel[p.id].q}));
 }
@@ -752,7 +799,13 @@ const ACT = {
   wpiszId: async () => { const v = await numpad('Wpisz swoje ID'); if (v) skan(v); },
   lista: () => go('kto'),
   osoba: v => zaloguj(D.pracownicy.find(p => String(p.id) === v)),
-  goKat: () => go('kat'),
+  goKat: () => { S.tryb = 'pobierz'; go('kat'); },
+  goZam: () => { S.tryb = 'zamow'; go('kat'); },
+  zamowJedno: async () => {
+    const p = poz(S.poz); if (!p || !S.osoba) return;
+    if (!(await ask(`Zamówić <b>${S.ilosc} ${esc(jedn(p))}</b> – ${esc(p.nazwa)}?<div class="mute" style="font-size:18px;margin-top:10px">Zgłoszenie trafi do Zakupy-TPV (zgłasza: ${esc(S.osoba.imie)}).</div>`, 'Zamów', 'o'))) return;
+    if (await wyslijZakupy([{p, q:S.ilosc}])) { S.tryb = 'pobierz'; go('start'); }
+  },
   wyloguj: () => wyloguj(),
   kat: v => { S.kat = v; go('poz'); },
   poz: v => { S.poz = v; S.ilosc = 1; go('ile'); },
@@ -788,28 +841,7 @@ const ACT = {
     if (!cfg.zakupyUrl) { toast('Brak adresu Zakupy-TPV w ustawieniach', true); return; }
     const ok = await ask(`Wysłać ${l.length} poz. jako zgłoszenia do Zakupy-TPV (strefa ${esc(cfg.strefa)}, zgłasza: ${esc(S.osoba ? S.osoba.imie : 'Kiosk magazynek')})?<div class="mute" style="font-size:18px;margin-top:10px">${l.map(x => esc(x.p.nazwa) + ' – ' + x.q).join('<br>')}</div>`, 'Wyślij', 'o');
     if (!ok) return;
-    if (online()) {
-      toast('Wysyłam do Zakupy-TPV…');
-      try {
-        const j = await api({akcja:'zakupy_wyslij', strefa:cfg.strefa, kto:S.osoba ? S.osoba.imie : '', kto_nr:S.osoba ? (S.osoba.nr || '') : '',
-          urzadzenie:cfg.urzadzenie, pozycje:l.map(({p, q}) => ({pozycja_id:p.id, ilosc:q}))});
-        D = {pozycje:j.pozycje, pracownicy:j.pracownicy, ruchy:j.ruchy, zgloszenia:j.zgloszenia || [], czas:j.czas}; saveD();
-        S.zamSel = {}; render();
-        toast(j.bledy && j.bledy.length ? `Wysłano ${j.wyslane}, błędy: ${j.bledy.length}` : `Wysłano ${j.wyslane} zgłoszeń do Zakupy-TPV`, !!(j.bledy && j.bledy.length));
-      } catch (e) { toast('Nie wysłano: ' + e.message, true); }
-      return;
-    }
-    let bledy = 0;
-    for (const {p, q} of l) {
-      try {
-        await fetch(cfg.zakupyUrl, {method:'POST', mode:'no-cors', headers:{'Content-Type':'text/plain;charset=utf-8'},
-          body:JSON.stringify({action:'add', produkt:p.nazwa, strefa:cfg.strefa, ilosc:q, jednostka:p.jednostka || 'PCS', link:p.link || '',
-            kto:(S.osoba ? S.osoba.imie : 'Kiosk magazynek') + ' (kiosk)', priorytet:'Normalny', cena:num(p.cena) ? +(num(p.cena) * q).toFixed(2) : ''})});
-      } catch (e) { bledy++; }
-    }
-    const wyslane = l.slice(0, l.length - bledy);
-    ruchy(wyslane.map(({p, q}) => ({typ:'ZAMOWIONE', pozycja_id:p.id, ilosc:q, uwagi:'zgłoszone do Zakupy-TPV'})));
-    S.zamSel = {}; toast(bledy ? `Błąd wysyłki (${bledy}). Sprawdź sieć.` : `Wysłano ${l.length} zgłoszeń do Zakupy-TPV`, !!bledy); render();
+    if (await wyslijZakupy(l)) { S.zamSel = {}; render(); }
   },
   zamOznacz: async () => {
     const l = wybraneZam(); if (!l.length) return;
