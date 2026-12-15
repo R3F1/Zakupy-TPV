@@ -160,6 +160,29 @@ input.inw.ch{border-color:var(--warn);background:var(--warn-bg)}
 body.test header{border-bottom-color:#f59e0b;background:repeating-linear-gradient(135deg,var(--dark) 0 22px,#3b2a08 22px 44px)}
 body.test::after{content:'TRYB TESTOWY – nic nie trafia do arkusza ani do Zakupy-TPV';position:fixed;left:50%;bottom:10px;transform:translateX(-50%);background:#f59e0b;color:#1f1300;font-weight:800;font-size:17px;padding:8px 18px;border-radius:999px;z-index:60;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.25)}
 .tlog{font-size:16px}.tlog td{vertical-align:top;white-space:pre-line}
+
+.stbar{display:block;position:relative;height:10px;border-radius:99px;background:#e4e9f0;margin-top:2px}
+.stbar i{display:block;height:100%;border-radius:99px;background:#12b76a}
+.stbar.nisko i{background:#f79009}.stbar.brak i{background:#f04438}
+.stbar b{position:absolute;top:-3px;width:3px;height:16px;border-radius:2px;background:#344054;opacity:.55}
+html.dark .stbar{background:#344054}
+#netbar{display:none;background:#b42318;color:#fff;font-weight:800;font-size:22px;text-align:center;padding:10px 16px;letter-spacing:.2px}
+#netbar.on{display:block;animation:nbp 2s ease-in-out infinite}
+body.off main{height:calc(100% - 76px - 50px)}
+@keyframes nbp{50%{background:#d92d20}}
+.done2{max-width:760px;margin:30px auto 0;text-align:center}
+.done2 .okAnim{width:170px;height:170px;margin-bottom:34px}
+.done2 .duze{font-size:40px;font-weight:800;margin:6px 0 4px}
+.done2 .stanBig{display:inline-flex;align-items:baseline;gap:12px;background:#ecfdf3;border:2px solid #a6f4c5;color:#067647;border-radius:18px;padding:12px 28px;margin:14px 0 8px}
+.done2 .stanBig b{font-size:56px;line-height:1}.done2 .stanBig span{font-size:24px;font-weight:600}
+.done2 .stanBig.nisko{background:#fffaeb;border-color:#fedf89;color:#b54708}
+.done2 .stanBig.brak{background:#fef3f2;border-color:#fecdca;color:#b42318}
+html.dark .done2 .stanBig{background:#0b3a2a;border-color:#157f56;color:#6ce9a6}
+html.dark .done2 .stanBig.nisko{background:#3b2a08;border-color:#a15c07;color:#fec84b}
+html.dark .done2 .stanBig.brak{background:#3d1512;border-color:#b42318;color:#fda29b}
+.done2 .odl{height:8px;border-radius:99px;background:#e4e9f0;margin:22px auto 8px;max-width:420px;overflow:hidden}
+.done2 .odl i{display:block;height:100%;background:var(--acc);animation:odl 8s linear forwards}
+@keyframes odl{from{width:100%}to{width:0}}
 #modal{position:fixed;inset:0;background:rgba(16,24,40,.55);display:none;align-items:center;justify-content:center;z-index:50}
 #modal.on{display:flex}
 .mbox{background:#fff;border-radius:12px;padding:24px 26px;min-width:480px;max-width:92vw;max-height:90vh;overflow:auto;box-shadow:0 20px 48px rgba(16,24,40,.25)}
@@ -332,6 +355,7 @@ html.dark .chk.on{background:var(--ok);color:#0b1a12}
   <button class="hbtn" id="hDark" data-a="ciemny" title="Tryb ciemny / jasny" style="padding:0 12px"></button>
   <div id="clock"></div>
 </header>
+<div id="netbar">⚠ BRAK POŁĄCZENIA Z ARKUSZEM – pobrania czekają w kolejce i nie zmieniają stanów w arkuszu</div>
 <main id="app"></main>
 <div id="modal"><div class="mbox" id="mbox"></div></div>
 <div id="toast"></div>
@@ -565,6 +589,8 @@ async function sync() {
 }
 function syncUI() {
   const dot = $('#dot'), t = $('#syncTxt');
+  const brakNet = !testOn() && !SERWER && (!(cfg.url && cfg.klucz) || !!syncErr);
+  $('#netbar').classList.toggle('on', brakNet); document.body.classList.toggle('off', brakNet);
   if (testOn()) { dot.className = 'dot wait'; t.textContent = 'TRYB TESTOWY'; return; }
   if (!online()) { dot.className = 'dot'; t.textContent = 'Tryb lokalny'; return; }
   if (syncing) { dot.className = 'dot wait'; t.textContent = 'Synchronizuję…'; return; }
@@ -830,7 +856,13 @@ function tileP(p) {
   const r = rodzaj(p), rz = rozmiar(p);
   return `<button class="tile pz ${s}" style="--k:${r.k};--kb:${r.kb}" data-a="poz" data-v="${esc(p.id)}">
     <span class="top">${p.zdjecie ? `<img class="foto" src="${esc(p.zdjecie)}" alt="">` : `<span class="ico">${ic(r.ic)}</span>`}${rz ? `<span class="rozm">${rz}</span>` : ''}</span><span class="t">${esc(p.nazwa)}</span>
-    <span class="bot"><span class="pill ${s}">${fmt(p.stan)} ${esc(jedn(p))}</span>${otwarteZam(p.id) ? `<span class="pill zamPill">${ic('cart')}zamówione</span>` : ''}<span class="kk">${esc(p.kategoria || '')}</span></span></button>`;
+    <span class="bot"><span class="pill ${s}">${fmt(p.stan)} ${esc(jedn(p))}</span>${otwarteZam(p.id) ? `<span class="pill zamPill">${ic('cart')}zamówione</span>` : ''}<span class="kk">${esc(p.kategoria || '')}</span></span>${pasekStanu(p, s)}</button>`;
+}
+// pasek stanu na kafelku: zielony / pomarańczowy / czerwony, kreska = minimum
+function pasekStanu(p, s) {
+  const mx = num(p.max) > 0 ? num(p.max) : Math.max(num(p.min) * 3, num(p.stan), 1), pr = Math.max(s === 'brak' ? 0 : 4, Math.min(100, num(p.stan) / mx * 100));
+  const mn = num(p.min) > 0 ? Math.min(100, num(p.min) / mx * 100) : 0;
+  return `<span class="stbar ${s}"><i style="width:${pr.toFixed(0)}%"></i>${mn ? `<b style="left:${mn.toFixed(0)}%"></b>` : ''}</span>`;
 }
 // Karta „już zamówione” dla pozycji z otwartym zgłoszeniem
 function zamInfo(p) {
@@ -868,8 +900,12 @@ E.ok = () => {
   const o = S.ostatni;
   clearTimeout(doneT);
   doneT = setTimeout(() => { if (S.ekran === 'ok') { S.osoba = null; S.admin = false; go('start'); } }, 8000);
-  return ['Pobranie zapisane', `<div class="done"><div class="ok">${ic('check')}</div><div class="msg">${esc(o.imie)}: ${o.ilosc} × ${esc(o.nazwa)}</div>
-    <div class="sub">Zostało na stanie: ${fmt(o.stan)} ${esc(o.jedn)}. Sesja zakończy się automatycznie.</div>
+  const st = status({stan:o.stan, min:o.min});
+  return ['Pobranie zapisane', `<div class="done2"><div class="okAnim"><div class="fala"></div><div class="krag"></div><svg viewBox="0 0 100 100"><path d="M28 52 L44 67 L73 36"/></svg></div>
+    <div class="duze">Pobrano ${o.ilosc} × ${esc(o.nazwa)}</div><div class="mute" style="font-size:22px">${esc(o.imie)}, dzięki!</div>
+    <div class="stanBig ${st}"><span>zostało</span><b>${fmt(o.stan)}</b><span>${esc(o.jedn)}</span></div>
+    ${st !== 'ok' ? `<div style="font-size:20px;font-weight:700;color:${st === 'brak' ? '#b42318' : '#b54708'}">${st === 'brak' ? 'To było ostatnie – zamów materiał' : 'Kończy się – warto zamówić'}</div>` : ''}
+    <div class="odl"><i></i></div><div class="mute" style="font-size:16px;margin-bottom:14px">Wylogowanie za chwilę</div>
     <div class="row" style="justify-content:center"><button class="btn b" data-a="jeszcze">${ic('plus')}Kolejna pozycja</button>
     <button class="btn" data-a="cofnij">${ic('undo')}Cofnij</button><button class="btn p" data-a="wyloguj">${ic('check')}Zakończ</button></div></div>`];
 };
@@ -1228,7 +1264,7 @@ const ACT = {
     if (ponad && !(await ask(`<span style="color:#b42318">⚠</span> Według systemu na stanie jest tylko <b>${fmt(stan)} ${esc(jedn(p))}</b> – ${esc(p.nazwa)}.<div class="mute" style="font-size:18px;margin-top:10px">Bierzesz <b>${S.ilosc} ${esc(jedn(p))}</b>? Pobranie zostanie zapisane jako <b>rozbieżność</b> do sprawdzenia przez admina (stan zostanie 0).</div>`, 'Tak, biorę', 'o'))) return;
     if (duze && !(await ask(`To więcej niż zwykle: <b>${S.ilosc} ${esc(jedn(p))}</b> – ${esc(p.nazwa)}.<div class="mute" style="font-size:18px;margin-top:10px">${zw.sr ? `Zwykle bierze się około ${zw.sr} ${esc(jedn(p))} naraz.` : 'Duża ilość jak na jedno pobranie.'} Na pewno tyle?</div>`, 'Tak, biorę', 'o'))) return;
     const [m] = ruchy([{typ:'WYDANIE', pozycja_id:p.id, ilosc:S.ilosc, uwagi:[duze ? `duże pobranie (zwykle ~${zw.sr || '?'})` : '', ponad ? `⚠ pobrano ponad stan (było ${fmt(stan)})` : ''].filter(Boolean).join('; ')}]);
-    S.ostatni = {id:m.id, imie:S.osoba.imie, nazwa:p.nazwa, ilosc:S.ilosc, stan:p.stan, jedn:jedn(p), pid:p.id};
+    S.ostatni = {id:m.id, imie:S.osoba.imie, nazwa:p.nazwa, ilosc:S.ilosc, stan:p.stan, min:p.min, jedn:jedn(p), pid:p.id};
     S.stos = []; S.ekran = 'start'; go('ok');
   },
   jeszcze: () => { clearTimeout(doneT); S.stos = []; S.ekran = 'start'; go('kat'); },
