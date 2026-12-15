@@ -1403,7 +1403,7 @@
                     <div class="filters-row">
                         <div class="search-wrap">
                             <i class="bi bi-search"></i>
-                            <input type="search" id="searchInput" class="form-control" placeholder="Szukaj produktu, zgłaszającego, numeru lub uwagi...">
+                            <input type="search" id="searchInput" name="filtr-zamowien" class="form-control" placeholder="Szukaj produktu, zgłaszającego, numeru lub uwagi..." autocomplete="off" autocapitalize="off" spellcheck="false" readonly onfocus="this.removeAttribute('readonly')">
                         </div>
                         <select id="zoneFilter" class="form-select" aria-label="Filtr strefy">
                             <option value="">Wszystkie strefy</option>
@@ -2231,7 +2231,12 @@
     }
 
     function bindFilters() {
-        document.getElementById('searchInput').addEventListener('input', function() {
+        document.getElementById('searchInput').addEventListener('input', function(e) {
+            // Autouzupełnianie przeglądarki (zapisany login) nie jest wpisywaniem – czyścimy pole.
+            if (!e.isTrusted || (e.inputType === undefined && document.activeElement !== this)) {
+                this.value = activeFilters.search || '';
+                return;
+            }
             activeFilters.search = this.value.trim();
             renderOrders();
             resetBulkSelection();
