@@ -75,11 +75,12 @@ function pasekStanu(p) {
     return `<div class="pasek"><span class="${stanPoz(p)}" style="width:${proc}%"></span></div>`;
 }
 
-function kafelHtml(p, i) {
+function kafelHtml(p, i, podglad = false) {
     const s = stanPoz(p), z = otwarteZam(p.id), ile = KOSZ[p.id], id = escapeHtml(p.id), j = escapeHtml(p.jednostka || 'PCS'), prop = ileZamowic(p);
     const znak = z ? '<span class="qz-znak zam">Zamówione</span>' : s === 'brak' ? '<span class="qz-znak brak">Brak</span>' : s === 'nisko' ? '<span class="qz-znak nisko">Kończy się</span>' : '';
     let dol = '';
     if (z) dol = `<div class="qz-zam"><i class="bi bi-truck fs-5"></i><span>${escapeHtml(z.ilosc)} ${j} · ${escapeHtml(z.status || 'Oczekujące')}<br>${escapeHtml(z.pracownik || '')}</span></div>`;
+    else if (podglad) dol = '<div class="qz-zam"><i class="bi bi-box-arrow-up fs-5"></i><span>Pobierasz w kiosku</span></div>';
     else if (mozeZamawiac()) dol = ile
         ? `<div class="krok"><button type="button" data-q="minus" aria-label="Mniej">−</button><input data-q="ile" type="number" min="1" max="9999" value="${ile}" aria-label="Ilość"><button type="button" data-q="plus" aria-label="Więcej">+</button></div>`
         : `<button type="button" class="btn btn-primary" data-q="dodaj"><i class="bi bi-cart-plus me-2"></i>Dodaj${prop > 1 ? ' ' + prop + ' ' + j : ''}</button>`;
@@ -103,21 +104,28 @@ function rysujMagazyn(animuj = false) {
     }
     const kat = [...new Set(MAG.pozycje.map(p => p.kategoria).filter(Boolean))];
     const nKon = MAG.pozycje.filter(p => stanPoz(p) !== 'ok').length;
-    el('quickKat').innerHTML = [['wszystkie', 'Wszystkie', MAG.pozycje.length], ['konczy', 'Brak / kończy się', nKon], ...kat.map(k => [k, k, MAG.pozycje.filter(p => p.kategoria === k).length])]
+    el('quickKat').innerHTML = [['wszystkie', 'Wszystkie', MAG.pozycje.length], ['jest', 'Na stanie', MAG.pozycje.filter(p => p.stan > 0).length], ['konczy', 'Brak / kończy się', nKon], ...kat.map(k => [k, k, MAG.pozycje.filter(p => p.kategoria === k).length])]
         .map(([v, t, n]) => `<button type="button" class="qz-chip ${QZ.kat === v ? 'on' : ''} ${v === 'konczy' && n ? 'uwaga' : ''}" data-kat="${escapeHtml(v)}">${escapeHtml(t)} · ${n}</button>`).join('');
     const q = klucz(QZ.szukaj), waga = { nisko: 0, brak: 1, ok: 2 };
-    const l = MAG.pozycje.filter(p => (QZ.kat === 'wszystkie' || (QZ.kat === 'konczy' ? stanPoz(p) !== 'ok' : p.kategoria === QZ.kat)) && (!q || klucz(p.nazwa + ' ' + p.kategoria + ' ' + p.kod).includes(q)))
+    const l = MAG.pozycje.filter(p => (QZ.kat === 'wszystkie' || (QZ.kat === 'konczy' ? stanPoz(p) !== 'ok' : QZ.kat === 'jest' ? p.stan > 0 : p.kategoria === QZ.kat)) && (!q || klucz(p.nazwa + ' ' + p.kategoria + ' ' + p.kod).includes(q)))
         .sort((a, b) => waga[stanPoz(a)] - waga[stanPoz(b)] || String(a.nazwa).localeCompare(String(b.nazwa), 'pl'));
     box.classList.toggle('anim', animuj);
     // nie przerywaj wpisywania ilości
     if (!box.contains(document.activeElement) || document.activeElement.dataset.q !== 'ile')
-        box.innerHTML = l.map(kafelHtml).join('') || '<div class="surface-card table-empty" style="grid-column:1/-1"><i class="bi bi-search"></i><strong>Nic nie znaleziono</strong></div>';
-    // na panelu najpierw pozycje z pilnowanym minimum, w drugiej kolejności zerowe
-    const pilnowane = MAG.pozycje.filter(p => liczba(p.min) > 0 && stanPoz(p) !== 'ok');
-    const pokaz = (pilnowane.length ? pilnowane : MAG.pozycje.filter(p => stanPoz(p) === 'brak')).slice(0, 12);
-    el('konczySieBox').innerHTML = pokaz.length ? `<div class="surface-card dashboard-card mt-3"><div class="section-heading"><div><h2>${pilnowane.length ? 'Kończy się w magazynie' : 'Brak na stanie'}</h2><p>Stan prosto z kiosku.</p></div>
-        <button class="btn btn-soft-primary" onclick="QZ.kat='konczy';switchAppView('quick',el('nav-quick'))">Zobacz wszystkie</button></div><div class="konczy-sie">${pokaz.map(kafelHtml).join('')}</div></div>` : '';
+        box.innerHTML = l.map((p, i) => kafelHtml(p, i)).join('') || '<div class="surface-card table-empty" style="grid-column:1/-1"><i class="bi bi-search"></i><strong>Nic nie znaleziono</strong></div>';
+    rysujPanelStanu();
     rysujKoszyk();
+}
+
+// Panel główny: zakupy i kierownik widzą braki, liderzy to, co jest na stanie (podgląd, towar pobiera się w kiosku)
+function rysujPanelStanu() {
+    const braki = currentRole !== 'lider';
+    const pilnowane = MAG.pozycje.filter(p => liczba(p.min) > 0 && stanPoz(p) !== 'ok');
+    const l = !braki ? MAG.pozycje.filter(p => p.stan > 0).sort((a, b) => String(a.nazwa).localeCompare(String(b.nazwa), 'pl'))
+        : (pilnowane.length ? pilnowane : MAG.pozycje.filter(p => stanPoz(p) === 'brak')).slice(0, 12);
+    const tytul = !braki ? 'Na stanie w magazynie' : pilnowane.length ? 'Kończy się w magazynie' : 'Brak na stanie';
+    el('konczySieBox').innerHTML = l.length ? `<div class="surface-card dashboard-card mt-3"><div class="section-heading"><div><h2>${tytul}</h2><p>${braki ? 'Stan prosto z kiosku.' : 'Stan prosto z kiosku. Towar pobierasz fizycznie w kiosku.'}</p></div>
+        <button class="btn btn-soft-primary" onclick="QZ.kat='${braki ? 'konczy' : 'jest'}';switchAppView('quick',el('nav-quick'))">Zobacz wszystkie</button></div><div class="konczy-sie">${l.map((p, i) => kafelHtml(p, i, !braki)).join('')}</div></div>` : '';
 }
 
 function rysujKoszyk() {
