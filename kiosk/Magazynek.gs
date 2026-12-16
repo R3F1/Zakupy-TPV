@@ -233,14 +233,20 @@ function zapiszRuchy(ruchy) {
   const P = czytaj('Pozycje');
   const c = {}; P.h.forEach(function (k, i) { c[k] = i; });
   const idx = {}; P.rows.forEach(function (r, i) { idx[String(r[c.id])] = i; });
-  const zmienione = {}, nowe = [], przyjete = [], zglPrzyjete = [], juzPrzyjete = {};
-  if (ruchy.some(function (m) { return m.typ === 'PRZYJECIE' && m.zgloszenie_id; }))
-    lista('Zgloszenia').forEach(function (z) { if (z.przyjete) juzPrzyjete[String(z.id)] = true; });
+  const zmienione = {}, nowe = [], przyjete = [], zglPrzyjete = [], juzPrzyjete = {}, zglIlosc = {}, zglDostawa = {};
+  if (ruchy.some(function (m) { return m.typ === 'PRZYJECIE'; }))
+    lista('Zgloszenia').forEach(function (z) {
+      zglIlosc[String(z.id)] = Number(z.ilosc) || 0;
+      if (z.przyjete) juzPrzyjete[String(z.id)] = true;
+      else if (['Zamówione', 'Do odbioru', 'Odebrane'].indexOf(z.status) >= 0) zglDostawa[String(z.pozycja_id)] = String(z.id);
+    });
 
   ruchy.forEach(function (m) {
     if (!m.id) return;
     if (juz[String(m.id)]) { przyjete.push(m.id); return; }
     // ta sama dostawa przyjęta już na stronie albo w kiosku – nie dodawaj drugi raz
+    // dostawa wpisana w kiosku bez wskazania zamówienia: przypisz do tego, które jest w drodze
+    if (m.typ === 'PRZYJECIE' && !m.zgloszenie_id && zglDostawa[String(m.pozycja_id)] && !juzPrzyjete[zglDostawa[String(m.pozycja_id)]]) m.zgloszenie_id = zglDostawa[String(m.pozycja_id)];
     if (m.typ === 'PRZYJECIE' && m.zgloszenie_id) {
       if (juzPrzyjete[String(m.zgloszenie_id)]) { przyjete.push(m.id); return; }
       juzPrzyjete[String(m.zgloszenie_id)] = true;
@@ -255,7 +261,7 @@ function zapiszRuchy(ruchy) {
       row[c.stan] = Math.max(0, st - il);
     }
     else if (m.typ === 'ZWROT') row[c.stan] = st + il;
-    else if (m.typ === 'PRZYJECIE') { row[c.stan] = st + il; row[c.w_drodze] = Math.max(0, wd - il); if (m.zgloszenie_id) zglPrzyjete.push(m.zgloszenie_id); }
+    else if (m.typ === 'PRZYJECIE') { row[c.stan] = st + il; row[c.w_drodze] = Math.max(0, wd - (m.zgloszenie_id && zglIlosc[String(m.zgloszenie_id)] !== undefined ? zglIlosc[String(m.zgloszenie_id)] : il)); if (m.zgloszenie_id) zglPrzyjete.push(m.zgloszenie_id); }
     else if (m.typ === 'INWENTARYZACJA') { row[c.stan] = il; ilosc = il - st; }
     else if (m.typ === 'ZAMOWIONE') row[c.w_drodze] = wd + il;
     else if (m.typ === 'KOREKTA_W_DRODZE') row[c.w_drodze] = Math.max(0, wd + il);
@@ -304,13 +310,25 @@ function otwarteZgl() {
   return o;
 }
 
+/** Po odrzuceniu (albo usunięciu) zamówienia automat milczy 7 dni dla tej pozycji. Ręcznie można zamówić zawsze. */
+const PAUZA_DNI = 7;
+function wstrzymane() {
+  const o = {};
+  lista('Zgloszenia').forEach(function (z) {
+    if (z.status !== 'Odrzucone') return;
+    const t = new Date(z.status_czas || z.czas).getTime() + PAUZA_DNI * 86400000;
+    if (t > Date.now() && t > (o[String(z.pozycja_id)] || 0)) o[String(z.pozycja_id)] = t;
+  });
+  return o;
+}
+
 /** Automatyczne zamawianie: stan <= min i brak otwartego zgłoszenia -> zgłoszenie do Zakupy-TPV. */
 function autoZamow() {
-  const otw = otwarteZgl(), l = [];
+  const otw = otwarteZgl(), stop = wstrzymane(), l = [];
   lista('Pozycje').forEach(function (p) {
     if (/^(nie|false|0)$/i.test(String(p.aktywna))) return;
     const s = Number(p.stan) || 0, wd = Number(p.w_drodze) || 0, mn = Number(p.min) || 0, mx = Number(p.max) || 0;
-    if (mn <= 0 || s > mn || otw[String(p.id)]) return;
+    if (mn <= 0 || s > mn || otw[String(p.id)] || stop[String(p.id)]) return;
     const q = Math.max(0, Math.ceil((mx > mn ? mx : mn * 2) - s - wd));
     if (q > 0) l.push({ pozycja_id: p.id, ilosc: q });
   });
@@ -319,6 +337,13 @@ function autoZamow() {
 }
 
 function wyslijDoZakupow(b) {
+  try { odswiezStatusyBezLocka(); } catch (err) { console.log('przed wysłaniem: ' + err); }
+  const w = wyslijDoZakupow_(b);
+  if (w.wyslane) { try { odswiezStatusyBezLocka(); } catch (err) { console.log('po wysłaniu: ' + err); } }
+  return w;
+}
+
+function wyslijDoZakupow_(b) {
   const poz = {}; lista('Pozycje').forEach(function (p) { poz[String(p.id)] = p; });
   const otw = otwarteZgl();
   const kto = String(b.kto || 'Kiosk magazynek').trim(), ktoZ = b.strona ? kto : kto + ' (kiosk)';
@@ -364,15 +389,22 @@ function odswiezStatusy() {
   } finally { lock.releaseLock(); }
 }
 
+/**
+ * Jedno zamówienie = jedno zgłoszenie, z tym samym statusem i ilością. Zakupy-TPV są źródłem prawdy:
+ * - zmiana statusu, ilości, odrzucenie, usunięcie i wznowienie przechodzą do kiosku razem z "w drodze",
+ * - zamówienie produktu z magazynu złożone poza kioskiem (formularz, apka) też dostaje zgłoszenie.
+ */
 function odswiezStatusyBezLocka() {
-  const zgl = lista('Zgloszenia');
-  if (!zgl.some(function (z) { return KONCOWE.indexOf(z.status) < 0; })) return 0;
-  const zam = JSON.parse(UrlFetchApp.fetch(ZAKUPY_URL, { muteHttpExceptions: true, followRedirects: true }).getContentText());
-  if (!Array.isArray(zam)) throw new Error('Nieprawidłowa odpowiedź Zakupy-TPV');
+  const zgl = lista('Zgloszenia'), zam = zamowieniaZakupy();
   const poId = {}; zam.forEach(function (o) { poId[String(o.id)] = o; });
   const uzyte = {}; zgl.forEach(function (z) { if (z.zakupy_id) uzyte[String(z.zakupy_id)] = true; });
-  const zmiany = [], korekty = [];
-  zgl.sort(function (a, b) { return String(a.czas).localeCompare(String(b.czas)); }).forEach(function (z) {
+  const zmiany = [], ruchy = [], otwarte = {};
+  const korekta = function (z, typ, ilosc, uwagi) {
+    ruchy.push({ id: 'uzg-' + Utilities.getUuid().slice(0, 13), typ: typ, pozycja_id: z.pozycja_id, ilosc: ilosc, uwagi: uwagi, urzadzenie: 'Zakupy-TPV', zgloszenie_id: z.id });
+  };
+  zgl.sort(function (a, b) { return String(a.czas).localeCompare(String(b.czas)); });
+  zgl.forEach(function (z) { if (z.status !== 'Odrzucone' && !z.przyjete) otwarte[String(z.pozycja_id)] = true; });
+  zgl.forEach(function (z) {
     let o = z.zakupy_id ? poId[String(z.zakupy_id)] : null;
     const zm = { id: z.id };
     if (!o && !z.zakupy_id) {
@@ -384,17 +416,45 @@ function odswiezStatusyBezLocka() {
         }
       }
     }
-    if (!o) return;
-    const nowy = o.status || 'Oczekujące';
-    if (nowy !== z.status) {
-      if (nowy === 'Odrzucone') korekty.push({ id: 'zgl-odrz-' + z.id, typ: 'KOREKTA_W_DRODZE', pozycja_id: z.pozycja_id,
-        ilosc: -Number(z.ilosc), uwagi: 'odrzucone w Zakupy-TPV: ' + (o.powod || ''), urzadzenie: 'Zakupy-TPV' });
-      zm.status = nowy; zm.powod = o.powod || ''; zm.status_czas = new Date();
+    if (!o) {
+      // usunięte w Zakupy-TPV; pusta lista może oznaczać czyszczenie archiwum, wtedy nic nie anulujemy
+      if (z.zakupy_id && zam.length && !z.przyjete && ['Oczekujące', 'Zaakceptowane', 'Zamówione'].indexOf(z.status || 'Oczekujące') >= 0) {
+        korekta(z, 'KOREKTA_W_DRODZE', -Number(z.ilosc), 'usunięte w Zakupy-TPV');
+        zmiany.push({ id: z.id, status: 'Odrzucone', powod: 'usunięte w Zakupy-TPV', status_czas: new Date() });
+      }
+      return;
     }
+    // przyjęte na stan w kiosku -> zamówienie zamyka się też w Zakupy-TPV
+    if (z.przyjete && ['Zamówione', 'Do odbioru'].indexOf(o.status) >= 0) {
+      const uw = (o.powod ? o.powod + '; ' : '') + 'przyjęte w kiosku';
+      const odp = UrlFetchApp.fetch(ZAKUPY_URL, { method: 'post', contentType: 'text/plain;charset=utf-8', muteHttpExceptions: true, followRedirects: true,
+        payload: JSON.stringify({ action: 'update', id: o.id, newStatus: 'Odebrane', reason: uw }) });
+      if (odp.getResponseCode() < 400) { o.status = 'Odebrane'; o.powod = uw; }
+    }
+    const nowy = o.status || 'Oczekujące', stary = z.status || 'Oczekujące', bylo = Number(z.ilosc) || 0, jest = Number(o.ilosc) || bylo;
+    if (!z.przyjete) {
+      if (nowy === 'Odrzucone' && stary !== 'Odrzucone') korekta(z, 'KOREKTA_W_DRODZE', -bylo, 'odrzucone w Zakupy-TPV: ' + (o.powod || ''));
+      else if (nowy !== 'Odrzucone' && stary === 'Odrzucone') { korekta(z, 'ZAMOWIONE', jest, 'wznowione w Zakupy-TPV'); otwarte[String(z.pozycja_id)] = true; }
+      else if (nowy !== 'Odrzucone' && jest !== bylo) korekta(z, 'KOREKTA_W_DRODZE', jest - bylo, 'zmiana ilości w Zakupy-TPV: ' + bylo + ' → ' + jest);
+      if (jest !== bylo) zm.ilosc = jest;
+    }
+    if (nowy !== z.status) { zm.status = nowy; zm.powod = o.powod || ''; zm.status_czas = new Date(); }
     if (Object.keys(zm).length > 1) zmiany.push(zm);
   });
+  const poNazwie = {};
+  lista('Pozycje').forEach(function (p) { if (!/^(nie|false|0)$/i.test(String(p.aktywna))) poNazwie[String(p.nazwa).trim().toLowerCase()] = p; });
+  zam.forEach(function (o) {
+    const p = poNazwie[String(o.produkt || '').trim().toLowerCase()];
+    if (!p || uzyte[String(o.id)] || otwarte[String(p.id)] || KONCOWE.indexOf(o.status) >= 0 || !(Number(o.ilosc) > 0)) return;
+    otwarte[String(p.id)] = true;
+    const z = { id: Utilities.getUuid().slice(0, 10), czas: o.dataZam ? new Date(o.dataZam) : new Date(), pozycja_id: p.id, produkt: p.nazwa, ilosc: Number(o.ilosc),
+      jednostka: o.jednostka || p.jednostka || 'PCS', kto: tekst(o.kto, 80), pracownik: tekst(o.kto, 80), strefa: o.strefa || '', status: o.status || 'Oczekujące',
+      powod: tekst(o.powod), zakupy_id: String(o.id), status_czas: new Date(), przyjete: '' };
+    zmiany.push(z);
+    korekta(z, 'ZAMOWIONE', z.ilosc, 'zamówione w Zakupy-TPV');
+  });
   if (zmiany.length) upsert('Zgloszenia', zmiany, false);
-  if (korekty.length) zapiszRuchy(korekty);
+  if (ruchy.length) zapiszRuchy(ruchy);
   return zmiany.length;
 }
 
@@ -444,7 +504,7 @@ function tekst(x, max) {
 function strona(b) {
   const u = ktoToken(b.token);
   if (!u) return { ok: false, sesja: false, blad: 'Sesja wygasła. Zaloguj się ponownie.' };
-  if (b.akcja === 'strona_lista') return Object.assign({ ok: true }, daneStrony());
+  if (b.akcja === 'strona_lista') return Object.assign({ ok: true }, daneStrony(b.bez_zdjec));
   const mozeZamawiac = u.rola === 'lider' || u.rola === 'lukasz';
   const lock = LockService.getScriptLock();
   try { lock.waitLock(28000); } catch (x) { return { ok: false, blad: 'Arkusz jest zajęty. Spróbuj za chwilę.' }; }
@@ -455,23 +515,37 @@ function strona(b) {
       const l = (b.pozycje || []).slice(0, 60).map(function (x) { return { pozycja_id: String(x.pozycja_id), ilosc: Math.min(9999, Math.ceil(Number(x.ilosc) || 0)) }; });
       Object.assign(w, wyslijDoZakupow({ kto: u.nazwa, strona: true, pozycje: l, urzadzenie: 'strona Zakupy-TPV',
         strefa: ['LCDR', 'LCM', 'OCR'].indexOf(b.strefa) >= 0 ? b.strefa : 'LCDR', priorytet: b.priorytet === 'PILNE' ? 'PILNE' : 'Normalny' }));
-      if (w.wyslane) { try { odswiezStatusyBezLocka(); } catch (x) { console.log('mapowanie: ' + x); } }
     }
     else if (b.akcja === 'strona_odbierz') {
       if (!mozeZamawiac) return { ok: false, blad: 'To konto nie może potwierdzać odbioru.' };
       w.magazyn = odbierzZeStrony(String(b.id || ''), u);
     }
-    else if (b.akcja === 'strona_uzgodnij') w.zmiana = uzgodnijZgl(String(b.id || ''));
+    else if (b.akcja === 'strona_uzgodnij') {
+      if (b.id) w.zmiana = uzgodnijZgl(String(b.id));
+      w.zmian = odswiezStatusyBezLocka();
+    }
+    else if (b.akcja === 'strona_limity') {
+      if (u.rola !== 'lukasz') return { ok: false, blad: 'Limity może zmieniać tylko konto zakupów.' };
+      const zna = {}; lista('Pozycje').forEach(function (p) { zna[String(p.id)] = true; });
+      const l = (b.pozycje || []).slice(0, 300).filter(function (x) { return zna[String(x.id)]; }).map(function (x) {
+        const mn = Math.min(99999, Math.max(0, Math.round(Number(x.min) || 0))), mx = Math.min(99999, Math.max(0, Math.round(Number(x.max) || 0)));
+        if (mx && mx <= mn) throw new Error('Maksimum musi być większe od minimum');
+        return { id: String(x.id), min: mn, max: mx };
+      });
+      upsert('Pozycje', l, true);
+      w.zapisane = l.length;
+      w.auto = autoZamow();
+    }
     else if (b.akcja === 'strona_historia') { zapiszHistorie(b, u); return w; }
     else return { ok: false, blad: 'Nieznana akcja' };
-    return Object.assign(w, daneStrony());
+    return Object.assign(w, daneStrony(b.bez_zdjec));
   } catch (err) {
     return { ok: false, blad: String(err) };
   } finally { lock.releaseLock(); }
 }
 
 /** Tylko to, czego strona potrzebuje: bez pracowników, pobrań, numerów kart i MPK. */
-function daneStrony() {
+function daneStrony(bezZdjec) {
   const H = SpreadsheetApp.getActive().getSheetByName('Historia');
   let hist = [];
   if (H && H.getLastRow() > 1) {
@@ -480,10 +554,17 @@ function daneStrony() {
       return { czas: r[0] instanceof Date ? r[0].toISOString() : r[0], id: String(r[1]), status: r[2], kto: r[3], rola: r[4], uwagi: r[5] };
     });
   }
+  const zuzycie = {}, od = Date.now() - 30 * 86400000, stop = wstrzymane();
+  lista('Ruchy').forEach(function (m) {
+    if (new Date(m.data).getTime() < od) return;
+    const n = m.typ === 'WYDANIE' ? Number(m.ilosc) : m.typ === 'ZWROT' ? -Number(m.ilosc) : 0;
+    if (n) zuzycie[String(m.pozycja_id)] = (zuzycie[String(m.pozycja_id)] || 0) + n;
+  });
   return {
     pozycje: lista('Pozycje').filter(function (p) { return !/^(nie|false|0)$/i.test(String(p.aktywna)); }).map(function (p) {
       return { id: p.id, kategoria: p.kategoria, nazwa: p.nazwa, jednostka: p.jednostka, stan: p.stan, min: p.min, max: p.max,
-               w_drodze: p.w_drodze, cena: p.cena, link: p.link, kod: p.kod, zdjecie: p.zdjecie };
+               w_drodze: p.w_drodze, cena: p.cena, link: p.link, kod: p.kod, zdjecie: bezZdjec ? undefined : p.zdjecie,
+               zuzycie30: Math.max(0, zuzycie[String(p.id)] || 0), pauza: stop[String(p.id)] ? new Date(stop[String(p.id)]).toISOString() : '' };
     }),
     zgloszenia: lista('Zgloszenia').map(function (z) {
       return { pozycja_id: z.pozycja_id, ilosc: z.ilosc, jednostka: z.jednostka, pracownik: z.pracownik, status: z.status,
@@ -526,7 +607,7 @@ function uzgodnijZgl(id) {
   const o = zamowieniaZakupy().filter(function (x) { return String(x.id) === id; })[0];
   const bylo = Number(z.ilosc) || 0, jest = o ? Number(o.ilosc) || 0 : 0;
   if (o && bylo === jest) return '';
-  zapiszRuchy([{ id: 'uzg-' + z.id + '-' + Date.now(), typ: 'KOREKTA_W_DRODZE', pozycja_id: z.pozycja_id, ilosc: jest - bylo,
+  zapiszRuchy([{ id: 'uzg-' + Utilities.getUuid().slice(0, 13), typ: 'KOREKTA_W_DRODZE', pozycja_id: z.pozycja_id, ilosc: jest - bylo,
     uwagi: o ? 'zmiana ilości w Zakupy-TPV' : 'usunięte w Zakupy-TPV', urzadzenie: 'strona Zakupy-TPV' }]);
   upsert('Zgloszenia', [o ? { id: z.id, ilosc: jest } : { id: z.id, status: 'Odrzucone', powod: 'usunięte w Zakupy-TPV', status_czas: new Date() }], false);
   return o ? 'ilosc' : 'usuniete';

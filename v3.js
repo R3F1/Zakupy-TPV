@@ -12,13 +12,19 @@ const strefaKonta = () => ['OCR', 'LCM', 'LCDR'].find(s => currentUser.toUpperCa
 
 /* ---------- magazyn (arkusz kiosku) ---------- */
 async function magApi(body) {
-    const r = await fetch(LOGIN_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...body, token: sesjaToken() }) });
+    const r = await fetch(LOGIN_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...body, token: sesjaToken(), bez_zdjec: Boolean(MAG) }) });
     const j = await r.json();
     if (!j.ok) {
         if (j.sesja === false) magStan = 'sesja';
         const e = new Error(j.blad || 'Błąd arkusza'); e.odSerwera = true; throw e;
     }
-    if (j.pozycje) { MAG = { pozycje: j.pozycje, zgloszenia: j.zgloszenia || [], historia: j.historia || [] }; magStan = 'ok'; magCzas = Date.now(); }
+    if (j.pozycje) {
+        const foto = new Map((MAG ? MAG.pozycje : []).map(p => [String(p.id), p.zdjecie]));
+        const nowaBezZdjecia = MAG && j.pozycje.some(p => !foto.has(String(p.id)));
+        j.pozycje.forEach(p => { if (p.zdjecie === undefined) p.zdjecie = foto.get(String(p.id)) || ''; });
+        if (nowaBezZdjecia) setTimeout(() => { MAG = null; wczytajMagazyn(true); }, 1000);
+        MAG = { pozycje: j.pozycje, zgloszenia: j.zgloszenia || [], historia: j.historia || [] }; magStan = 'ok'; magCzas = Date.now();
+    }
     return j;
 }
 
@@ -40,6 +46,7 @@ function v3Start() {
     el('nav-quick').querySelector('span').textContent = zam ? 'Szybkie zamówienie' : 'Stan magazynu';
     el('quickNaglowek').textContent = zam ? 'Szybkie zamówienie' : 'Stan magazynu';
     el('quickUklad').classList.toggle('bez-koszyka', !zam);
+    document.querySelectorAll('.tylko-zakupy').forEach(x => x.classList.toggle('d-none-important', currentRole !== 'lukasz'));
     document.querySelectorAll('.tylko-zam').forEach(x => x.classList.toggle('d-none-important', !zam));
     el('koszStrefa').value = strefaKonta() || localStorage.getItem('koszykStrefa') || 'LCDR';
     ustawWidok(localStorage.getItem('widokZam') || 'tablica');
@@ -76,12 +83,13 @@ function kafelHtml(p, i) {
     else if (mozeZamawiac()) dol = ile
         ? `<div class="krok"><button type="button" data-q="minus" aria-label="Mniej">−</button><input data-q="ile" type="number" min="1" max="9999" value="${ile}" aria-label="Ilość"><button type="button" data-q="plus" aria-label="Więcej">+</button></div>`
         : `<button type="button" class="btn btn-primary" data-q="dodaj"><i class="bi bi-cart-plus me-2"></i>Dodaj${prop > 1 ? ' ' + prop + ' ' + j : ''}</button>`;
+    const pauza = !z && p.pauza && s !== 'ok' ? `<div class="qz-stan text-danger">Odrzucone. Automat zamówi po ${formatDate(p.pauza)}</div>` : '';
     return `<article class="surface-card qz-kafel ${ile && !z ? 'wybrany' : ''}" data-poz="${id}" style="--i:${i}">
         <div class="qz-foto">${dobreZdjecie(p.zdjecie) ? `<img src="${p.zdjecie}" alt="">` : `<i class="bi ${ikonaKat(p.kategoria)}"></i>`}</div>${znak}
         <div class="qz-tresc"><div class="qz-nazwa">${escapeHtml(p.nazwa)}</div>
             <div class="qz-stan"><span>Na stanie: <b>${escapeHtml(p.stan)} ${j}</b></span>${liczba(p.min) ? `<span>min. ${escapeHtml(p.min)}</span>` : ''}</div>${pasekStanu(p)}
             <div class="qz-stan"><span>${liczba(p.cena) ? formatPrice(p.cena) + ' / ' + j : 'bez ceny'}</span></div>
-            <div class="qz-dol">${dol}</div></div></article>`;
+            ${pauza}<div class="qz-dol">${dol}</div></div></article>`;
 }
 
 function rysujMagazyn(animuj = false) {
@@ -218,7 +226,7 @@ function rysujTablice(data) {
 }
 
 /* ---------- decyzje kierownika po kolei ---------- */
-const DEC = { l: [], i: 0, powod: false, ok: 0, nie: 0 };
+const DEC = { l: [], i: 0, powod: false, ok: 0, nie: 0, ile: 0, dla: null };
 const POWODY = ['Za drogo, znajdź tańszą ofertę', 'Za duża ilość', 'Mamy jeszcze na stanie', 'Na razie niepotrzebne', 'Brak linku albo opisu'];
 
 function zacznijDecyzje() {
@@ -234,23 +242,41 @@ function rysujDecyzje() {
     while (DEC.i < DEC.l.length && normalizeStatus((globalData.find(r => r.id == DEC.l[DEC.i]) || {}).status) !== 'oczekujące') DEC.i++;
     if (DEC.i >= DEC.l.length) { zamknijDecyzje(); if (DEC.ok + DEC.nie) pokazSukces('Gotowe', `Zaakceptowane: ${DEC.ok}, odrzucone: ${DEC.nie}.`); return; }
     const r = globalData.find(x => x.id == DEC.l[DEC.i]), p = pozycjaWg(r.produkt), link = safeUrl(r.link);
+    if (DEC.dla !== r.id) { DEC.dla = r.id; DEC.ile = liczba(r.ilosc) || 1; }
+    const inna = DEC.ile !== liczba(r.ilosc);
     w.innerHTML = `<div class="surface-card decyzja"><div class="dec-gora"><span>${DEC.i + 1} z ${DEC.l.length}</span><div class="pasek"><span style="width:${DEC.i / DEC.l.length * 100}%"></span></div><button class="btn btn-ghost" onclick="zamknijDecyzje()">Zamknij</button></div>
         <div class="dec-srodek">${fotoHtml(r.produkt)}<div>${r.priorytet === 'PILNE' ? '<span class="urgent-badge mb-2"><i class="bi bi-fire"></i>PILNE</span>' : ''}<h2>${escapeHtml(r.produkt)}</h2>
             <div class="text-muted">${escapeHtml(r.strefa || '-')} · ${escapeHtml(r.kto || '-')} · ${formatDate(r.dataZam)}</div>
-            <div class="dec-dane"><div><small>Ilość</small>${escapeHtml(r.ilosc)} ${escapeHtml(r.jednostka || 'PCS')}</div><div><small>Podana cena</small>${r.cena ? formatPrice(r.cena) : 'brak'}</div>
+            <div class="dec-dane"><div><small>Ilość (${escapeHtml(r.jednostka || 'PCS')})${inna ? `, było ${escapeHtml(r.ilosc)}` : ''}</small><div class="krok mt-1"><button type="button" aria-label="Mniej" onclick="decIlosc(DEC.ile-1)">−</button><input type="number" min="1" max="99999" aria-label="Ilość" value="${DEC.ile}" onchange="decIlosc(this.value)"><button type="button" aria-label="Więcej" onclick="decIlosc(DEC.ile+1)">+</button></div></div><div><small>Podana cena</small>${r.cena ? formatPrice(inna ? liczba(r.cena) / (liczba(r.ilosc) || 1) * DEC.ile : r.cena) : 'brak'}</div>
             ${p ? `<div><small>Na stanie w magazynie</small>${escapeHtml(p.stan)} ${escapeHtml(p.jednostka)}</div><div><small>Minimum</small>${liczba(p.min) || 'nieustawione'}</div>` : ''}</div>
             ${r.powod ? `<div class="detail-box mb-2">${escapeHtml(r.powod)}</div>` : ''}${link !== '#' ? `<a class="btn btn-soft-primary" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer"><i class="bi bi-box-arrow-up-right me-2"></i>Zobacz w sklepie</a>` : ''}</div></div>
         ${DEC.powod ? `<div class="dec-powody">${POWODY.map(t => `<button type="button" class="qz-chip" onclick="el('decTekst').value=this.textContent">${t}</button>`).join('')}</div><textarea id="decTekst" class="form-control" rows="2" placeholder="Powód odrzucenia (wybierz albo wpisz)"></textarea>
             <div class="dec-przyciski"><button class="btn btn-ghost" onclick="DEC.powod=false;rysujDecyzje()">Wróć</button><button class="btn btn-danger" onclick="decyduj('Odrzucone')">Odrzuć</button></div>`
-        : `<div class="dec-przyciski"><button class="btn btn-outline-danger" onclick="DEC.powod=true;rysujDecyzje()"><i class="bi bi-x-lg me-2"></i>Odrzuć</button><button class="btn btn-success" onclick="decyduj('Zaakceptowane')"><i class="bi bi-check-lg me-2"></i>Akceptuj</button></div>
+        : `<div class="dec-przyciski"><button class="btn btn-outline-danger" onclick="DEC.powod=true;rysujDecyzje()"><i class="bi bi-x-lg me-2"></i>Odrzuć</button><button class="btn btn-success" onclick="decyduj('Zaakceptowane')"><i class="bi bi-check-lg me-2"></i>Akceptuj${inna ? ' ' + DEC.ile : ''}</button></div>
             <div class="text-center mt-3"><button class="btn btn-ghost" onclick="DEC.i++;rysujDecyzje()">Pomiń na razie</button></div>`}</div>`;
+}
+
+function decIlosc(n) { DEC.ile = Math.min(99999, Math.max(1, Math.round(Number(n) || 1))); rysujDecyzje(); }
+
+// Zmienia ilość i sprawdza w bazie, czy naprawdę się zapisała
+async function zmienIlosc(id, ile) {
+    await fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify({ action: 'edit', id, newQty: ile }), headers: { 'Content-Type': 'text/plain;charset=utf-8' } });
+    const dane = await (await fetch(SCRIPT_URL)).json(), w = Array.isArray(dane) && dane.find(x => x.id == id);
+    if (!w || liczba(w.ilosc) !== ile) throw new Error('ilość się nie zapisała');
+    globalData.find(x => x.id == id).ilosc = ile;
 }
 
 async function decyduj(status) {
     const id = DEC.l[DEC.i], powod = status === 'Odrzucone' ? el('decTekst').value.trim() : '';
     if (status === 'Odrzucone' && !powod) { el('decTekst').focus(); showToast('Podaj powód odrzucenia.', 'danger'); return; }
     el('decWarstwa').querySelectorAll('button').forEach(b => { b.disabled = true; });
-    await updateStatus(id, status, powod, null, true);
+    let uwaga = powod;
+    const bylo = liczba(globalData.find(x => x.id == id).ilosc);
+    if (status === 'Zaakceptowane' && DEC.ile !== bylo) {
+        try { await zmienIlosc(id, DEC.ile); uwaga = `Kierownik zmienił ilość: ${bylo} → ${DEC.ile}`; }
+        catch (e) { showToast('Nie zaakceptowano: ' + e.message, 'danger'); await loadData(); rysujDecyzje(); return; }
+    }
+    await updateStatus(id, status, uwaga, null, true);
     const r = globalData.find(x => x.id == id);
     if (!r || normalizeStatus(r.status) !== klucz(status)) { rysujDecyzje(); return; } // zapis się nie udał – zostaje na ekranie
     if (status === 'Zaakceptowane') DEC.ok++; else DEC.nie++;
@@ -270,6 +296,7 @@ async function poZmianie(ids, status, uwagi = '') {
             if (status === 'Odebrane') { const j = await magApi({ akcja: 'strona_odbierz', id }); if (j.magazyn === 'przyjete') showToast('Odebrane. Stan w kiosku został zwiększony.'); }
             if (status === 'Usunięte' || status === 'Zmiana ilości') await magApi({ akcja: 'strona_uzgodnij', id });
         }
+        if (!['Odebrane', 'Usunięte', 'Zmiana ilości'].includes(status)) await magApi({ akcja: 'strona_uzgodnij' });
     } catch (e) { showToast('Zapisano na stronie, ale kiosk się nie zaktualizował: ' + e.message, 'danger'); }
     try {
         await magApi({ akcja: 'strona_historia', ids, status, uwagi });
@@ -320,16 +347,128 @@ function policz(e, cel) {
     setTimeout(() => { if (Number(e.dataset.bylo) === cel) e.textContent = cel; }, 800);
 }
 
+/* ---------- zgodność strony z kioskiem ---------- */
+const OTWARTE = ['oczekujące', 'zaakceptowane', 'zamówione', 'do odbioru'];
+const otwartaRow = r => OTWARTE.includes(normalizeStatus(r.status));
+
+// Otwarte zamówienie tego samego produktu (na stronie albo w kiosku)
+function otwarteTegoProduktu(nazwa, pozaId = null) {
+    const r = globalData.find(x => otwartaRow(x) && klucz(x.produkt) === klucz(nazwa) && String(x.id) !== String(pozaId));
+    if (r) return { ilosc: r.ilosc, jednostka: r.jednostka || 'PCS', status: r.status, kto: r.kto };
+    const p = pozycjaWg(nazwa), z = p && otwarteZam(p.id);
+    return z && String(z.zakupy_id) !== String(pozaId) ? { ilosc: z.ilosc, jednostka: z.jednostka || 'PCS', status: z.status, kto: z.pracownik } : null;
+}
+
+// true = można wysłać. Produkt z magazynu ma zawsze tylko jedno otwarte zamówienie; przy innych tylko pytamy
+async function wolnoZamowic(nazwa, pozaId = null) {
+    const o = otwarteTegoProduktu(nazwa, pozaId);
+    if (!o) return true;
+    const opis = `„${nazwa}” jest już zamówione: ${o.ilosc} ${o.jednostka}, ${String(o.status).toLowerCase()} (${o.kto || '-'}).`;
+    if (pozycjaWg(nazwa)) { await openDialog({ title: 'To już jest zamówione', message: opis + ' Nie wysyłam drugi raz, żeby kierownik miał tylko jedno zamówienie.', confirmText: 'Rozumiem' }); return false; }
+    return Boolean(await openDialog({ title: 'To już jest zamówione', message: opis + ' Zamówić mimo to jeszcze raz?', confirmText: 'Zamów jeszcze raz' }));
+}
+
+function roznice() {
+    if (!MAG) return [];
+    const l = [], wg = new Map(globalData.map(r => [String(r.id), r]));
+    MAG.zgloszenia.filter(z => z.zakupy_id && z.status !== 'Odrzucone' && !z.przyjete).forEach(z => {
+        const p = MAG.pozycje.find(x => String(x.id) === String(z.pozycja_id)), r = wg.get(String(z.zakupy_id)), n = p ? p.nazwa : 'Zamówienie ' + z.zakupy_id;
+        if (!r) { if (OTWARTE.slice(0, 3).includes(normalizeStatus(z.status))) l.push(`${n}: jest w kiosku, nie ma na stronie`); }
+        else if (liczba(r.ilosc) !== liczba(z.ilosc)) l.push(`${n}: strona ${r.ilosc}, kiosk ${z.ilosc}`);
+        else if (normalizeStatus(r.status) !== normalizeStatus(z.status)) l.push(`${n}: strona „${r.status}”, kiosk „${z.status}”`);
+    });
+    globalData.filter(r => otwartaRow(r) && pozycjaWg(r.produkt) && !MAG.zgloszenia.some(z => String(z.zakupy_id) === String(r.id))).forEach(r => l.push(`${r.produkt} (#${r.id}): jest na stronie, nie ma w kiosku`));
+    return l;
+}
+
+async function pilnujZgodnosci(wymus = false) {
+    const b = el('zgodnosc'), l = roznice();
+    b.style.display = MAG ? '' : 'none';
+    b.className = 'zgodnosc ' + (l.length ? 'zle' : 'ok');
+    b.innerHTML = l.length ? `<i class="bi bi-arrow-repeat"></i>Różnice z kioskiem: ${l.length}` : '<i class="bi bi-check-circle-fill"></i>Zgodne z kioskiem';
+    b.title = l.join('\n');
+    if (!l.length || !sesjaToken() || pilnujZgodnosci.trwa || window.tpvZapisTrwa || (!wymus && Date.now() - (pilnujZgodnosci.kiedy || 0) < 60000)) return;
+    pilnujZgodnosci.trwa = true; pilnujZgodnosci.kiedy = Date.now();
+    const zapisy = window.tpvZapisy || 0;
+    try {
+        await magApi({ akcja: 'strona_uzgodnij' });
+        const dane = await (await fetch(SCRIPT_URL)).json();
+        if (Array.isArray(dane) && zapisy === (window.tpvZapisy || 0)) { globalData = dane; ostatnieDane = Date.now(); }
+    } catch (_) { /* spróbuje znów za minutę */ } finally { pilnujZgodnosci.trwa = false; }
+    if (!document.querySelector('.row-checkbox:checked')) renderAll();
+}
+
+function pokazZgodnosc() {
+    const l = roznice();
+    openDialog({ title: 'Strona i kiosk', message: l.length ? l.join('\n') : 'Wszystkie otwarte zamówienia mają tę samą ilość i status na stronie i w kiosku.', confirmText: l.length ? 'Uzgodnij teraz' : 'OK' }).then(x => { if (x && l.length) pilnujZgodnosci(true); });
+}
+
+// Baza nie przelicza ceny po zmianie ilości: dla otwartych zamówień z magazynu liczymy ją z ceny pozycji
+function przeliczCeny() {
+    if (!MAG) return;
+    globalData.forEach(r => { const p = otwartaRow(r) && MAG.zgloszenia.some(z => String(z.zakupy_id) === String(r.id)) && pozycjaWg(r.produkt); if (p && liczba(p.cena)) r.cena = Math.round(liczba(p.cena) * liczba(r.ilosc) * 100) / 100; });
+}
+
+/* ---------- limity ---------- */
+const limDo = (p, mn, mx) => mn > 0 && p.stan <= mn ? Math.max(0, Math.ceil((mx > mn ? mx : mn * 2) - p.stan - liczba(p.w_drodze))) : 0;
+
+function rysujLimity() {
+    if (!MAG) { el('limityBox').innerHTML = '<tr><td colspan="6" class="table-empty">Wczytuję listę z magazynu…</td></tr>'; return; }
+    const l = [...MAG.pozycje].sort((a, b) => (liczba(a.min) > 0) - (liczba(b.min) > 0) || liczba(b.zuzycie30) - liczba(a.zuzycie30) || String(a.nazwa).localeCompare(String(b.nazwa), 'pl'));
+    el('limityBox').innerHTML = l.map(p => `<tr data-lim="${escapeHtml(p.id)}"><td><div class="prod-foto">${fotoHtml(p.nazwa)}<div class="product-name">${escapeHtml(p.nazwa)}</div></div></td>
+        <td><b>${escapeHtml(p.stan)}</b> ${escapeHtml(p.jednostka || 'PCS')}</td><td>${liczba(p.zuzycie30) || '-'}</td>
+        <td><input class="form-control lim-pole" data-l="min" type="number" min="0" value="${liczba(p.min) || ''}" placeholder="brak" aria-label="Minimum"></td>
+        <td><input class="form-control lim-pole" data-l="max" type="number" min="0" value="${liczba(p.max) || ''}" placeholder="2 × min" aria-label="Uzupełnij do"></td><td class="lim-opis"></td></tr>`).join('');
+    document.querySelectorAll('[data-lim]').forEach(opiszLimit); licznikLimitow();
+}
+
+function czytajLimit(tr) {
+    const p = MAG.pozycje.find(x => String(x.id) === tr.dataset.lim), v = k => Math.max(0, Math.round(Number(tr.querySelector(`[data-l=${k}]`).value) || 0));
+    const mn = v('min'), mx = v('max');
+    return { p, mn, mx, zle: mx > 0 && mx <= mn, zmiana: mn !== liczba(p.min) || mx !== liczba(p.max) };
+}
+
+function opiszLimit(tr) {
+    const { p, mn, mx, zle, zmiana } = czytajLimit(tr), z = otwarteZam(p.id), j = p.jednostka || 'PCS', ile = limDo(p, mn, mx);
+    tr.classList.toggle('lim-zmiana', zmiana);
+    tr.querySelector('.lim-opis').innerHTML = zle ? '<span class="text-danger">„Uzupełnij do” musi być większe niż minimum</span>' : !mn ? '<span class="text-muted">bez automatu</span>'
+        : z ? `już zamówione: ${escapeHtml(z.ilosc)} ${escapeHtml(j)}` : p.pauza && ile ? `automat wstrzymany do ${formatDate(p.pauza)}` : ile ? `<b class="text-danger">zamówi od razu ${ile} ${escapeHtml(j)}</b>` : `przy ${mn} zamówi ok. ${(mx > mn ? mx : mn * 2) - mn} ${escapeHtml(j)}`;
+}
+
+function licznikLimitow() {
+    const l = MAG ? [...document.querySelectorAll('[data-lim]')].map(czytajLimit).filter(x => x.zmiana) : [];
+    el('limityZapisz').disabled = !l.length || l.some(x => x.zle);
+    el('limityZapisz').innerHTML = `<i class="bi bi-check2 me-2"></i>Zapisz limity${l.length ? ` (${l.length})` : ''}`;
+    return l;
+}
+
+async function zapiszLimity() {
+    const l = licznikLimitow(); if (!l.length || l.some(x => x.zle)) return;
+    const od = l.filter(x => limDo(x.p, x.mn, x.mx) && !otwarteZam(x.p.id) && !x.p.pauza);
+    if (od.length && !(await openDialog({ title: 'Zapisać limity?', message: `Te produkty są już poniżej limitu, więc kierownik od razu dostanie zamówienia:\n${od.map(x => `• ${x.p.nazwa}: ${limDo(x.p, x.mn, x.mx)} ${x.p.jednostka || 'PCS'}`).join('\n')}`, confirmText: 'Zapisz i zamów' }))) return;
+    el('limityZapisz').disabled = true; el('busyOverlay')?.classList.add('on');
+    try {
+        const j = await magApi({ akcja: 'strona_limity', pozycje: l.map(x => ({ id: x.p.id, min: x.mn, max: x.mx })) });
+        showToast(`Zapisano limity: ${j.zapisane}.` + (j.auto ? ` Wysłano zamówień do kierownika: ${j.auto}.` : ''));
+        rysujLimity(); loadData();
+    } catch (e) { showToast(e.odSerwera ? e.message : 'Brak odpowiedzi. Odśwież stronę i sprawdź limity.', 'danger'); licznikLimitow(); }
+    finally { el('busyOverlay')?.classList.remove('on'); }
+}
+
 function v3Render() {
+    pilnujZgodnosci();
     ['stat-oczekujace', 'stat-zaakceptowane', 'stat-zamowione', 'stat-do-odbioru'].forEach((id, i) => { const c = getCounts(); policz(el(id), [c.pending, c.approved, c.shipping, c.pickup][i]); });
     rysujMagazyn();
     if (currentView === 'costs') rysujKoszty();
+    // nie nadpisuj limitów, które ktoś właśnie wpisuje
+    if (currentView === 'limits' && !document.querySelector('.lim-zmiana') && !el('limityBox').contains(document.activeElement)) rysujLimity();
     el('btnDecyzje').classList.toggle('d-none-important', currentRole !== 'kierownik' || !globalData.some(r => normalizeStatus(r.status) === 'oczekujące'));
 }
 
 function v3Widok(view) {
     if (view === 'quick') { rysujMagazyn(true); wczytajMagazyn(); }
     if (view === 'costs') rysujKoszty();
+    if (view === 'limits') rysujLimity();
     if (view === 'orders') rysujTablice.animuj = true;
 }
 
@@ -349,4 +488,5 @@ document.addEventListener('change', e => {
 document.addEventListener('keydown', e => { if (e.key === 'Escape') zamknijDecyzje(); });
 el('quickSzukaj').addEventListener('input', function () { QZ.szukaj = this.value; rysujMagazyn(); });
 el('kosztyOkres').addEventListener('change', rysujKoszty);
-setInterval(() => { if (currentRole !== 'none' && !document.hidden && Date.now() - magCzas > 290000 && sesjaToken()) wczytajMagazyn(); }, 60000);
+setInterval(() => { if (currentRole !== 'none' && !document.hidden && Date.now() - magCzas > 110000 && sesjaToken()) wczytajMagazyn(); }, 30000);
+el('limityBox').addEventListener('input', e => { const tr = e.target.closest('[data-lim]'); if (tr) { opiszLimit(tr); licznikLimitow(); } });
