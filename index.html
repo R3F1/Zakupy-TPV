@@ -1096,6 +1096,7 @@
         }
 
     </style>
+    <link rel="stylesheet" href="v3.css?v=3.0.0">
 </head>
 <body>
 
@@ -1168,7 +1169,7 @@
                 </button>
             </form>
 
-            <div class="small text-muted text-center mt-4">TPV Zakupy Techniczne 2.2 AI</div>
+            <div class="small text-muted text-center mt-4">TPV Zakupy Techniczne 3.0</div>
         </div>
     </div>
 </section>
@@ -1194,6 +1195,9 @@
             <button class="nav-action role-lider" id="nav-new-order" onclick="switchAppView('new-order', this)">
                 <i class="bi bi-plus-square"></i><span>Nowe zapotrzebowanie</span>
             </button>
+            <button class="nav-action" id="nav-quick" onclick="switchAppView('quick', this)">
+                <i class="bi bi-lightning-charge"></i><span>Szybkie zamówienie</span><b class="nav-count" id="navQuickIle" style="display:none">0</b>
+            </button>
             <button class="nav-action" id="nav-orders" onclick="openOrdersWithFilter('wszystkie', false, this)">
                 <i class="bi bi-list-check"></i><span>Wszystkie zamówienia</span>
             </button>
@@ -1213,6 +1217,9 @@
             </button>
             <button class="nav-action" id="nav-archive" onclick="openOrdersWithFilter('odebrane', true, this)">
                 <i class="bi bi-archive"></i><span>Archiwum</span>
+            </button>
+            <button class="nav-action" id="nav-costs" onclick="switchAppView('costs', this)">
+                <i class="bi bi-bar-chart"></i><span>Koszty</span>
             </button>
         </nav>
 
@@ -1273,7 +1280,8 @@
                         <p id="dashboardIntro">Tutaj znajdziesz najważniejsze informacje o bieżących zapotrzebowaniach i zadaniach przypisanych do Twojej roli.</p>
                     </div>
                     <div class="welcome-actions">
-                        <button class="btn btn-light role-lider" onclick="switchAppView('new-order', document.getElementById('nav-new-order'))"><i class="bi bi-plus-lg me-2"></i>Nowe zapotrzebowanie</button>
+                        <button class="btn btn-light tylko-zam" onclick="switchAppView('quick', el('nav-quick'))"><i class="bi bi-lightning-charge me-2"></i>Szybkie zamówienie</button>
+                        <button class="btn btn-outline-light role-lider" onclick="switchAppView('new-order', document.getElementById('nav-new-order'))"><i class="bi bi-plus-lg me-2"></i>Nowe zapotrzebowanie</button>
                         <button class="btn btn-outline-light" onclick="openOrdersWithFilter('wszystkie', false, document.getElementById('nav-orders'))"><i class="bi bi-list-check me-2"></i>Otwórz zamówienia</button>
                     </div>
                 </div>
@@ -1298,6 +1306,8 @@
                         <div><div class="stat-value" id="stat-do-odbioru">0</div><div class="stat-label">Do odbioru</div></div>
                     </button>
                 </div>
+
+                <div id="konczySieBox"></div>
 
                 <div class="dashboard-grid">
                     <div class="surface-card dashboard-card">
@@ -1419,11 +1429,50 @@
                 </div>
             </section>
 
+            <!-- SZYBKIE ZAMÓWIENIE -->
+            <section id="view-quick" class="app-view">
+                <div class="section-heading mb-4">
+                    <div><h2 id="quickNaglowek">Szybkie zamówienie</h2><p>Te same produkty i stany co w kiosku.</p></div>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <button class="btn btn-ghost tylko-zam" onclick="dodajKonczace()"><i class="bi bi-magic me-2"></i>Dodaj wszystko, co się kończy</button>
+                        <button class="btn btn-ghost role-lider" onclick="switchAppView('new-order', el('nav-new-order'))"><i class="bi bi-plus-lg me-2"></i>Produktu nie ma na liście</button>
+                    </div>
+                </div>
+                <div class="qz" id="quickUklad">
+                    <div class="min-w-0">
+                        <div class="surface-card qz-pasek">
+                            <div class="search-wrap"><i class="bi bi-search"></i><input type="search" id="quickSzukaj" name="filtr-magazynu" class="form-control" placeholder="Szukaj produktu..." autocomplete="off" spellcheck="false"></div>
+                            <div class="qz-kat" id="quickKat"></div>
+                        </div>
+                        <div class="qz-siatka" id="quickSiatka"></div>
+                    </div>
+                    <aside class="surface-card koszyk tylko-zam">
+                        <h3><i class="bi bi-cart3"></i>Koszyk<span class="koszyk-ile" id="koszIle">0</span></h3>
+                        <div class="koszyk-lista" id="koszLista"></div>
+                        <label class="form-label" for="koszStrefa">Strefa</label>
+                        <select id="koszStrefa" class="form-select"><option>LCDR</option><option>LCM</option><option>OCR</option></select>
+                        <div class="form-check form-switch mt-3"><input class="form-check-input" type="checkbox" id="koszPrio"><label class="form-check-label" for="koszPrio">Pilne</label></div>
+                        <div class="koszyk-suma"><span>Razem (szacunkowo)</span><b id="koszSuma">0 zł</b></div>
+                        <button class="btn btn-primary py-3" id="koszWyslij" onclick="wyslijKoszyk()" disabled><i class="bi bi-send me-2"></i>Wyślij do akceptacji</button>
+                    </aside>
+                </div>
+            </section>
+
+            <!-- KOSZTY -->
+            <section id="view-costs" class="app-view">
+                <div class="section-heading mb-4">
+                    <div><h2>Koszty</h2><p>Liczone z cen podanych w zgłoszeniach, bez odrzuconych.</p></div>
+                    <select id="kosztyOkres" class="form-select" style="width:auto" aria-label="Okres"><option value="3">3 miesiące</option><option value="6" selected>6 miesięcy</option><option value="12">12 miesięcy</option></select>
+                </div>
+                <div id="kosztyBox"></div>
+            </section>
+
             <!-- ORDERS -->
             <section id="view-table" class="app-view">
                 <div class="section-heading mb-4">
                     <div><h2 id="ordersHeading">Wszystkie zamówienia</h2><p>Przeglądaj, filtruj i obsługuj pozycje zgodnie ze swoją rolą.</p></div>
                     <button class="btn btn-primary role-lider" onclick="switchAppView('new-order', document.getElementById('nav-new-order'))"><i class="bi bi-plus-lg me-2"></i>Nowe zgłoszenie</button>
+                    <button class="btn btn-primary d-none-important" id="btnDecyzje" onclick="zacznijDecyzje()"><i class="bi bi-check2-square me-2"></i>Decyduj po kolei</button>
                 </div>
 
                 <div class="surface-card orders-toolbar">
@@ -1437,7 +1486,9 @@
                             <button class="status-tab" data-status="odrzucone" onclick="filterByStatus('odrzucone', this)">Odrzucone <span class="status-tab-count" id="tabRejected">0</span></button>
                             <button class="status-tab" data-status="odebrane" onclick="filterByStatus('odebrane', this)">Odebrane <span class="status-tab-count" id="tabArchived">0</span></button>
                         </div>
-                        <button class="btn btn-ghost" onclick="loadData()"><i class="bi bi-arrow-clockwise me-2"></i>Odśwież</button>
+                        <div class="d-flex gap-2 align-items-center flex-wrap">
+                            <div class="widok-przelacz"><button type="button" data-widok="tablica" onclick="ustawWidok('tablica')"><i class="bi bi-kanban me-1"></i>Tablica</button><button type="button" data-widok="tabela" onclick="ustawWidok('tabela')"><i class="bi bi-table me-1"></i>Tabela</button></div>
+                            </div>
                     </div>
 
                     <div class="filters-row">
@@ -1466,6 +1517,8 @@
                 </div>
 
                 <div class="lista-info mb-3" id="listaInfo"></div>
+
+                <div id="tablica"></div>
 
                 <div class="surface-card table-shell">
                     <div class="table-responsive">
@@ -1624,7 +1677,7 @@
 
                 <div class="mb-3">
                     <label class="form-label" for="aiModel">Model</label>
-                    <input type="text" id="aiModel" class="form-control" value="gemini-3-flash-preview" placeholder="gemini-3-flash-preview">
+                    <input type="text" id="aiModel" class="form-control" value="gemini-4-hydrogen" placeholder="gemini-4-hydrogen">
                     <div class="field-hint mt-2">Domyślnie ustawiony jest szybki model dostępny na darmowym poziomie. Nazwę można później zmienić bez edycji kodu.</div>
                 </div>
 
@@ -1699,7 +1752,7 @@
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script>
     /*
-     * TPV Zakupy Techniczne 2.2 AI
+     * TPV Zakupy Techniczne 3.0
      * Integracja Google Sheets, format danych, role oraz dane logowania
      * zachowane zgodnie z wersją źródłową.
      */
@@ -1743,6 +1796,8 @@
     const pageMeta = {
         dashboard: ['Panel główny', 'Najważniejsze informacje o aktualnych zakupach.'],
         'new-order': ['Nowe zapotrzebowanie', 'Przygotuj i wyślij nowe zgłoszenie zakupowe.'],
+        quick: ['Magazyn', 'Produkty i stany prosto z kiosku.'],
+        costs: ['Koszty', 'Na co i gdzie idą pieniądze.'],
         orders: ['Zamówienia', 'Przeglądaj i obsługuj proces zakupowy.']
     };
 
@@ -1811,6 +1866,10 @@
                 sessionStorage.setItem('userLogin', ladnaNazwa);
             }
 
+            localStorage.removeItem('userToken');
+            sessionStorage.removeItem('userToken');
+            if (wynik.token) (remember ? localStorage : sessionStorage).setItem('userToken', wynik.token);
+
             setupInterface(rola, ladnaNazwa);
             showToast('Zalogowano pomyślnie.', 'success');
         } else {
@@ -1846,6 +1905,7 @@
         });
 
         switchAppView('dashboard', document.getElementById('nav-dashboard'));
+        v3Start();
         loadData();
     }
 
@@ -1881,7 +1941,7 @@
         currentView = view;
         document.querySelectorAll('.app-view').forEach(section => section.classList.remove('active'));
 
-        const id = view === 'dashboard' ? 'view-dashboard' : view === 'new-order' ? 'view-lider' : 'view-table';
+        const id = view === 'dashboard' ? 'view-dashboard' : view === 'new-order' ? 'view-lider' : view === 'quick' ? 'view-quick' : view === 'costs' ? 'view-costs' : 'view-table';
         const target = document.getElementById(id);
         if (target) target.classList.add('active');
 
@@ -1893,6 +1953,7 @@
         document.getElementById('pageSubtitle').textContent = meta[1];
 
         closeSidebar();
+        v3Widok(view);
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
@@ -2008,14 +2069,14 @@
     // Ciche odświeżanie w tle: bez migania listy, z zachowaniem zaznaczeń i otwartych okien.
     async function odswiezWTle() {
         if (currentRole === 'none' || document.hidden || window.tpvZapisTrwa || odswiezWTle.trwa) return;
-        if (document.querySelector('.modal.show') || document.querySelector('.row-checkbox:checked')) return;
+        if (document.querySelector('.modal.show, .warstwa') || document.querySelector('.row-checkbox:checked')) return;
         odswiezWTle.trwa = true;
         const zapisy = window.tpvZapisy || 0;
         try {
             const dane = await (await fetch(SCRIPT_URL)).json();
             // w trakcie pobierania ktoś coś zapisał lub zaznaczył – ta odpowiedź może być nieaktualna
             if (!Array.isArray(dane) || zapisy !== (window.tpvZapisy || 0)) return;
-            if (document.querySelector('.modal.show') || document.querySelector('.row-checkbox:checked')) return;
+            if (document.querySelector('.modal.show, .warstwa') || document.querySelector('.row-checkbox:checked')) return;
             const byly = new Set(globalData.filter(czyMojeZadanie).map(x => String(x.id)));
             globalData = dane;
             ostatnieDane = Date.now();
@@ -2067,6 +2128,7 @@
         renderDashboard();
         renderMojeZadania();
         renderOrders();
+        v3Render();
         updateAiAttention();
         updateAiModeStatus();
     }
@@ -2129,7 +2191,7 @@
             const urgent = row.priorytet === 'PILNE' ? '<span class="text-danger ms-1">• PILNE</span>' : '';
             return `
                 <div class="recent-item" onclick="openOrderDetails(${Number(row.id)})">
-                    <div class="recent-item-icon"><i class="bi bi-box-seam"></i></div>
+                    ${fotoHtml(row.produkt)}
                     <div class="min-w-0">
                         <div class="recent-item-title">${escapeHtml(row.produkt)}</div>
                         <div class="recent-item-meta">${escapeHtml(row.strefa || '-')} · ${escapeHtml(row.ilosc || '-')} ${escapeHtml(row.jednostka || 'PCS')} · ${formatDate(row.dataZam)}${urgent}</div>
@@ -2149,12 +2211,16 @@
     function czyMojeZadanie(row) {
         const pierwsze = (ZADANIA_ROLI[currentRole] || [])[0];
         if (!pierwsze || normalizeStatus(row.status) !== pierwsze[0]) return false;
-        return currentRole !== 'lider' || isOwner(row);
+        return currentRole !== 'lider' || mojeLubZKiosku(row);
+    }
+
+    function mojeLubZKiosku(row) {
+        return isOwner(row) || (normalizeStatus(row.status) === 'do odbioru' && mozeOdebrac(row));
     }
 
     function renderMojeZadania() {
         const lista = (ZADANIA_ROLI[currentRole] || []).map(z => ({ z, ile: globalData.filter(row =>
-            normalizeStatus(row.status) === z[0] && (currentRole !== 'lider' || isOwner(row))).length }));
+            normalizeStatus(row.status) === z[0] && (currentRole !== 'lider' || mojeLubZKiosku(row))).length }));
         const pilne = globalData.filter(row => czyMojeZadanie(row) && row.priorytet === 'PILNE').length;
         const zRzeczami = lista.filter(x => x.ile);
         document.getElementById('mojeZadania').innerHTML = zRzeczami.length
@@ -2162,7 +2228,7 @@
                 <div class="surface-card moje-zadania">
                     <div class="mz-liczba">${x.ile}</div>
                     <div><div class="mz-tytul">Czeka na Ciebie: ${x.z[2]}${i === 0 && x === lista[0] && pilne ? ` <span class="urgent-badge ms-1"><i class="bi bi-fire"></i>PILNE: ${pilne}</span>` : ''}</div><div class="mz-opis">${x.z[3]}</div></div>
-                    <button class="btn btn-primary" onclick="openOrdersWithFilter('${x.z[0]}', false, document.getElementById('${x.z[1]}'))">Otwórz</button>
+                    <button class="btn btn-primary" onclick="${currentRole === 'kierownik' ? 'zacznijDecyzje()' : `openOrdersWithFilter('${x.z[0]}', false, document.getElementById('${x.z[1]}'))`}">${currentRole === 'kierownik' ? 'Decyduj po kolei' : 'Otwórz'}</button>
                 </div>`).join('')
             : (lista.length ? '<div class="surface-card moje-zadania pusto"><div class="mz-liczba"><i class="bi bi-check2-circle"></i></div><div><div class="mz-tytul">Nic na Ciebie nie czeka</div><div class="mz-opis">Nowe zadania pojawią się tu same, bez odświeżania strony.</div></div></div>' : '');
 
@@ -2289,6 +2355,7 @@
         const tbody = document.getElementById('ordersTableBody');
         const cards = document.getElementById('ordersCards');
         renderListaInfo(data);
+        rysujTablice(data);
 
         if (!data.length) {
             tbody.innerHTML = '<tr><td colspan="8" class="table-empty"><i class="bi bi-inbox"></i><strong>Brak zamówień</strong><div class="mt-2">Lista jest pusta albo użyte filtry nie zwracają wyników.</div></td></tr>';
@@ -2312,9 +2379,9 @@
             <tr class="${row.priorytet === 'PILNE' ? 'row-urgent' : ''}" data-order-id="${escapeHtml(row.id)}" onclick="openOrderDetails(${Number(row.id)})">
                 <td class="text-center" onclick="event.stopPropagation()">${checkbox}</td>
                 <td><span class="order-id">#${escapeHtml(row.id)}</span></td>
-                <td class="product-cell">
+                <td class="product-cell"><div class="prod-foto">${fotoHtml(row.produkt)}<div class="min-w-0">
                     <div class="product-name">${urgent}${escapeHtml(row.produkt)}</div>
-                    <div class="product-meta">${escapeHtml(row.strefa || '-')} · ${escapeHtml(row.kto || '-')} ${row.link ? ' · ' + escapeHtml(storeName(row.link)) : ''}</div>
+                    <div class="product-meta">${escapeHtml(row.strefa || '-')} · ${escapeHtml(row.kto || '-')} ${row.link ? ' · ' + escapeHtml(storeName(row.link)) : ''}</div></div></div>
                 </td>
                 <td><span class="qty-chip">${escapeHtml(row.ilosc || '-')} <span class="unit-chip">${escapeHtml(row.jednostka || 'PCS')}</span></span></td>
                 <td><span class="price-tag">${row.cena ? formatPrice(row.cena) : '-'}</span></td>
@@ -2385,7 +2452,7 @@
             return `<button class="btn btn-info text-white ${wide}" onclick="event.stopPropagation(); updateStatus(${id}, 'Do odbioru', '', this)"><i class="bi bi-box-seam me-1"></i>Dotarło</button>`;
         }
 
-        if (currentRole === 'lider' && status === 'do odbioru' && isOwner(row)) {
+        if (status === 'do odbioru' && mozeOdebrac(row)) {
             return `<button class="btn btn-success ${wide}" onclick="event.stopPropagation(); updateStatus(${id}, 'Odebrane', '', this)"><i class="bi bi-check-circle me-1"></i>Potwierdź odbiór</button>`;
         }
 
@@ -2660,6 +2727,7 @@
             const rowData = globalData.find(r => r.id == id);
             if (rowData) rowData.ilosc = newQty;
             showToast('Zaktualizowano ilość.');
+            poZmianie(id, 'Zmiana ilości', `${oldQty} → ${newQty}`);
             renderAll();
             refreshOpenDetails(id);
         } catch (_) {
@@ -2712,6 +2780,7 @@
 
         document.getElementById('bulkButtons').innerHTML = '<span class="spinner-border spinner-border-sm text-primary"></span>';
 
+        const zrobione = [];
         for (const check of checks) {
             const id = check.value;
             try {
@@ -2727,12 +2796,14 @@
                     const rowData = globalData.find(r => r.id == id);
                     if (rowData) { rowData.status = actionType; rowData.powod = reason; }
                 }
+                zrobione.push(id);
             } catch (error) {
                 console.error('Błąd dla ID', id, error);
             }
         }
 
-        showToast('Zakończono akcję grupową.');
+        poZmianie(zrobione, actionType === 'delete' ? 'Usunięte' : actionType, reason);
+        showToast(zrobione.length === checks.length ? 'Zakończono akcję grupową.' : `Zapisano ${zrobione.length} z ${checks.length}. Resztę spróbuj ponownie.`, zrobione.length === checks.length ? 'success' : 'danger');
         resetBulkSelection();
         renderAll();
     }
@@ -2783,6 +2854,7 @@
             await fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify({ action: 'delete', id: id }) });
             globalData = globalData.filter(r => r.id != id);
             showToast('Usunięto zapotrzebowanie.');
+            poZmianie(id, 'Usunięte', rowData ? String(rowData.produkt) : '');
             closeDetails();
             renderAll();
         } catch (_) {
@@ -2825,6 +2897,7 @@
             if (rowData) { rowData.status = stat; rowData.powod = reason; }
 
             showToast(`Zmieniono status na: ${stat}.`);
+            poZmianie(id, stat, reason);
             renderAll();
             refreshOpenDetails(id);
         } catch (_) {
@@ -2923,6 +2996,7 @@
 
         return `
             <div class="details-header-card">
+                ${fotoHtml(row.produkt)}
                 <span class="status-badge ${s.cls}"><i class="bi ${s.icon}"></i>${s.label}</span>
                 <div class="details-product">${escapeHtml(row.produkt)}</div>
                 <div class="text-muted" style="font-size:12px">${escapeHtml(row.strefa || '-')} · zgłoszone przez ${escapeHtml(row.kto || '-')}</div>
@@ -2942,6 +3016,8 @@
                 <div class="detail-label mb-2">Uwagi / informacje</div>
                 <div class="detail-box"><div class="detail-value">${reason}</div></div>
             </div>
+
+            ${historiaHtml(row)}
 
             <div class="d-grid gap-2 mt-4 mb-4">
                 <a href="${link}" target="_blank" rel="noopener noreferrer" class="btn btn-soft-primary ${link === '#' ? 'disabled' : ''}"><i class="bi bi-box-arrow-up-right me-2"></i>Otwórz produkt w sklepie</a>
@@ -3012,14 +3088,14 @@
             return {
                 enabled: Boolean(parsed.enabled),
                 apiKey: String(parsed.apiKey || ''),
-                model: String(parsed.model || 'gemini-3-flash-preview').trim() || 'gemini-3-flash-preview',
+                model: (String(parsed.model || '').trim() || 'gemini-4-hydrogen').replace(/^gemini-3-flash-preview$/, 'gemini-4-hydrogen'),
                 webEnabled: Boolean(parsed.webEnabled),
                 webApiKey: String(parsed.webApiKey || ''),
                 webResultCount: Math.min(8, Math.max(4, Number(parsed.webResultCount) || 6)),
                 webCountry: String(parsed.webCountry ?? 'poland')
             };
         } catch (_) {
-            return { enabled: false, apiKey: '', model: 'gemini-3-flash-preview', webEnabled: false, webApiKey: '', webResultCount: 6, webCountry: 'poland' };
+            return { enabled: false, apiKey: '', model: 'gemini-4-hydrogen', webEnabled: false, webApiKey: '', webResultCount: 6, webCountry: 'poland' };
         }
     }
 
@@ -3907,7 +3983,7 @@
 
     function geminiThinkingConfig(model) {
         const name = String(model || '').toLowerCase();
-        if (/gemini-3/.test(name)) return { thinkingLevel: 'low' };
+        if (/gemini-[34]/.test(name)) return { thinkingLevel: 'low' };
         if (/gemini-2\.5-(flash|flash-lite)/.test(name)) return { thinkingBudget: 0 };
         return undefined;
     }
@@ -4058,7 +4134,7 @@ ${buildGeminiDataContext()}`;
         const config = {
             enabled: document.getElementById('aiApiEnabled').checked,
             apiKey: document.getElementById('aiApiKey').value.trim(),
-            model: document.getElementById('aiModel').value.trim() || 'gemini-3-flash-preview',
+            model: document.getElementById('aiModel').value.trim() || 'gemini-4-hydrogen',
             webEnabled: document.getElementById('aiWebEnabled').checked,
             webApiKey: document.getElementById('aiWebApiKey').value.trim(),
             webResultCount: Number(document.getElementById('aiWebResultCount').value) || 6,
@@ -4080,7 +4156,7 @@ ${buildGeminiDataContext()}`;
 
     async function testGeminiConnection() {
         const key = document.getElementById('aiApiKey').value.trim();
-        const model = document.getElementById('aiModel').value.trim() || 'gemini-3-flash-preview';
+        const model = document.getElementById('aiModel').value.trim() || 'gemini-4-hydrogen';
         if (!key) return setAiApiState('Najpierw wklej klucz API.', 'error');
         setAiApiState('Sprawdzam połączenie z Gemini...', 'neutral', true);
         try {
@@ -4163,7 +4239,7 @@ ${buildGeminiDataContext()}`;
         document.getElementById('aiApiKey').value = '';
         document.getElementById('aiApiEnabled').checked = false;
         const current = getAiConfig();
-        localStorage.setItem(AI_CONFIG_STORAGE_KEY, JSON.stringify({ ...current, enabled: false, apiKey: '', model: document.getElementById('aiModel').value.trim() || 'gemini-3-flash-preview' }));
+        localStorage.setItem(AI_CONFIG_STORAGE_KEY, JSON.stringify({ ...current, enabled: false, apiKey: '', model: document.getElementById('aiModel').value.trim() || 'gemini-4-hydrogen' }));
         updateAiModeStatus();
         setAiApiState('Klucz został usunięty z tej przeglądarki.', 'success');
     }
@@ -4208,5 +4284,6 @@ ${buildGeminiDataContext()}`;
     }
 
 </script>
+<script src="v3.js?v=3.0.0"></script>
 </body>
 </html>
