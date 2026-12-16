@@ -23,7 +23,7 @@ async function magApi(body) {
         const nowaBezZdjecia = MAG && j.pozycje.some(p => !foto.has(String(p.id)));
         j.pozycje.forEach(p => { if (p.zdjecie === undefined) p.zdjecie = foto.get(String(p.id)) || ''; });
         if (nowaBezZdjecia) setTimeout(() => { MAG = null; wczytajMagazyn(true); }, 1000);
-        MAG = { pozycje: j.pozycje, zgloszenia: j.zgloszenia || [], historia: j.historia || [] }; magStan = 'ok'; magCzas = Date.now();
+        MAG = { pozycje: j.pozycje, zgloszenia: j.zgloszenia || [], historia: j.historia || [], pr: j.pr || [] }; magStan = 'ok'; magCzas = Date.now();
     }
     return j;
 }
@@ -128,12 +128,64 @@ function rysujPanelStanu() {
         <button class="btn btn-soft-primary" onclick="QZ.kat='${braki ? 'konczy' : 'jest'}';switchAppView('quick',el('nav-quick'))">Zobacz wszystkie</button></div><div class="konczy-sie">${l.map((p, i) => kafelHtml(p, i, !braki)).join('')}</div></div>` : '';
 }
 
+/* ---------- PR: od 500 zł, celujemy do 1000 zł (tak samo liczy apka zakupowa) ---------- */
+const PR_MIN = 500, PR_MAX = 1000;
+const prWg = row => MAG && MAG.pr.find(x => x.id === String(row.id) && x.d === String(row.dataZam || ''));
+// zamówienie ma już szkic albo czeka z innego powodu niż kwota
+const prPozaPaczka = row => { const x = prWg(row); return Boolean(x && !['błąd', 'w trakcie'].includes(x.s) && !(x.s === 'czeka' && /^zbieram/.test(x.o))); };
+const wPLN = p => !p || (p.waluta || 'PLN') === 'PLN';
+
+function prPlakietka(row) {
+    const x = prWg(row); if (!x || normalizeStatus(row.status) !== 'zaakceptowane' || !['lukasz', 'kierownik'].includes(currentRole)) return '';
+    const [k, i, t] = x.o && x.s !== 'czeka' ? ['uwaga', 'bi-exclamation-triangle', x.o] : x.s === 'szkic' ? ['ok', 'bi-file-earmark-check', `Szkic ${x.n || 'PR'}`]
+        : x.s === 'ręcznie' ? ['ok', 'bi-file-earmark-check', 'PR zrobiona ręcznie'] : x.s === 'czeka' ? ['czeka', 'bi-hourglass-split', /^zbieram/.test(x.o) ? 'Czeka na PR od 500 zł' : x.o] : ['czeka', 'bi-arrow-repeat', 'Szkic PR w trakcie'];
+    return `<div class="pr-znak ${k}"><i class="bi ${i}"></i>${escapeHtml(t)}</div>`;
+}
+
+// Małe zamówienia, które same nie zrobią PR-ki, wg strefy
+function prMale() {
+    const g = new Map();
+    globalData.forEach(r => {
+        const s = normalizeStatus(r.status), kw = liczba(r.cena);
+        if (!['oczekujące', 'zaakceptowane'].includes(s) || !kw || kw >= PR_MIN || prPozaPaczka(r) || !wPLN(pozycjaWg(r.produkt))) return;
+        const k = r.strefa || 'LCDR'; if (!g.has(k)) g.set(k, []); g.get(k).push(r);
+    });
+    return [...g].sort((a, b) => (b[0] === 'LCDR') - (a[0] === 'LCDR')).map(([strefa, l]) => {
+        const suma = f => l.filter(r => normalizeStatus(r.status) === f).reduce((t, r) => t + liczba(r.cena), 0);
+        return { strefa, l, zaakc: suma('zaakceptowane'), czeka: suma('oczekujące') };
+    });
+}
+
+// Co dołożyć: najbliżej minimum, bez już zamówionych i wstrzymanych, razem najwyżej 1000 zł
+function prPodpowiedzi(suma) {
+    return MAG.pozycje.filter(p => liczba(p.min) > 0 && liczba(p.cena) && wPLN(p) && !otwarteZam(p.id) && !p.pauza && !KOSZ[p.id] && p.stan <= liczba(p.min) * 3)
+        .map(p => { const mn = liczba(p.min), mx = liczba(p.max), ile = Math.max(0, Math.ceil((mx > mn ? mx : mn * 2) - p.stan - liczba(p.w_drodze))); return { p, ile, kw: ile * liczba(p.cena) }; })
+        .filter(x => x.ile && suma + x.kw <= PR_MAX).sort((a, b) => a.p.stan / a.p.min - b.p.stan / b.p.min).slice(0, 4);
+}
+
+function rysujPaczkiPr() {
+    const g = ['lukasz', 'kierownik'].includes(currentRole) ? prMale() : [];
+    el('prBox').innerHTML = g.map(({ strefa, l, zaakc, czeka }) => {
+        const razem = zaakc + czeka, brak = PR_MIN - razem, w = x => Math.min(100, x / PR_MIN * 100);
+        const pod = MAG && currentRole === 'lukasz' && strefa === 'LCDR' && brak > 0 ? prPodpowiedzi(razem) : [];
+        const opis = brak > 0 ? `Brakuje <b>${formatPrice(brak)}</b>. Szkic powstanie, gdy zbierze się ${PR_MIN} zł.` : czeka && zaakc < PR_MIN ? 'Kwota wystarczy. Szkic powstanie po akceptacji kierownika.' : 'Kwota wystarczy. Szkic zrobi się sam.';
+        return `<div class="surface-card dashboard-card mt-3 pr-karta"><div class="pr-gora"><div><h2>Zbieram na PR · ${escapeHtml(strefa)}</h2><p>${opis}</p></div><div class="pr-kwota"><b>${formatPrice(razem)}</b><span>z ${PR_MIN} zł</span></div></div>
+            <div class="pr-pasek" role="img" aria-label="Zebrane ${Math.round(razem)} z ${PR_MIN} zł"><span class="zaakc" style="width:${w(zaakc)}%"></span><span class="czeka" style="width:${Math.min(100 - w(zaakc), w(czeka))}%"></span></div>
+            <div class="pr-legenda">${zaakc ? `<span><i class="zaakc"></i>zaakceptowane ${formatPrice(zaakc)}</span>` : ''}${czeka ? `<span><i class="czeka"></i>czeka na kierownika ${formatPrice(czeka)}</span>` : ''}</div>
+            <div class="pr-lista">${l.map(r => `<button type="button" class="pr-poz" onclick="openOrderDetails(${Number(r.id)})">${fotoHtml(r.produkt)}<span><b>${escapeHtml(r.produkt)}</b><small>${escapeHtml(r.ilosc)} ${escapeHtml(r.jednostka || 'PCS')} · ${formatPrice(r.cena)}</small></span></button>`).join('')}
+            ${pod.map(x => `<button type="button" class="pr-poz dodaj" data-dobierz="${escapeHtml(x.p.id)}" data-ile="${x.ile}">${fotoHtml(x.p.nazwa)}<span><b>${escapeHtml(x.p.nazwa)}</b><small>zostało ${escapeHtml(x.p.stan)} · dołóż ${x.ile} za ${formatPrice(x.kw)}</small></span><i class="bi bi-plus-lg"></i></button>`).join('')}</div></div>`;
+    }).join('');
+}
+
 function rysujKoszyk() {
     const l = MAG ? Object.keys(KOSZ).map(id => MAG.pozycje.find(p => String(p.id) === id)).filter(Boolean) : [];
     el('koszIle').textContent = l.length;
     el('koszLista').innerHTML = l.length ? l.map(p => `<div class="koszyk-poz">${fotoHtml(p.nazwa)}<div><b>${escapeHtml(p.nazwa)}</b><small>${KOSZ[p.id]} ${escapeHtml(p.jednostka || 'PCS')}${liczba(p.cena) ? ' · ' + formatPrice(liczba(p.cena) * KOSZ[p.id]) : ''}${otwarteZam(p.id) ? ' · <span class="text-danger">już zamówione</span>' : ''}</small></div><button type="button" data-usun="${escapeHtml(p.id)}" aria-label="Usuń z koszyka"><i class="bi bi-trash"></i></button></div>`).join('')
         : '<div class="koszyk-pusty"><i class="bi bi-cart3"></i>Koszyk jest pusty.<br>Kliknij „Dodaj” przy produkcie.</div>';
     el('koszSuma').textContent = formatPrice(l.reduce((t, p) => t + liczba(p.cena) * KOSZ[p.id], 0));
+    const kwK = l.filter(wPLN).reduce((t, p) => t + liczba(p.cena) * KOSZ[p.id], 0), juz = (MAG ? prMale() : []).filter(g => g.strefa === el('koszStrefa').value).reduce((t, g) => t + g.zaakc + g.czeka, 0);
+    el('koszPr').innerHTML = !kwK ? '' : kwK + juz >= PR_MIN ? '<i class="bi bi-check-circle-fill"></i>Wystarczy na PR' : `<i class="bi bi-info-circle"></i>Do PR brakuje ${formatPrice(PR_MIN - kwK - juz)}. Zamówienie poczeka na kolejne.`;
+    el('koszPr').className = 'kosz-pr ' + (kwK + juz >= PR_MIN ? 'ok' : '');
     el('koszWyslij').disabled = !l.length || Boolean(rysujKoszyk.wysyla);
     el('navQuickIle').textContent = l.length; el('navQuickIle').style.display = l.length ? '' : 'none';
 }
@@ -219,7 +271,7 @@ function kartaHtml(row, i) {
         <div class="prod-foto">${fotoHtml(row.produkt)}<div class="min-w-0"><div class="nazwa">${escapeHtml(row.produkt)}</div><div class="meta">#${escapeHtml(row.id)} · ${escapeHtml(row.strefa || '-')} · ${escapeHtml(row.kto || '-')}</div></div></div>
         <div class="dol"><span><b>${escapeHtml(row.ilosc || '-')}</b> ${escapeHtml(row.jednostka || 'PCS')}</span><span class="price-tag">${row.cena ? formatPrice(row.cena) : ''}</span></div>
         <div class="dol" style="margin-top:4px">${wiekHtml(row) || `<span class="wiek">${formatDate(row.dataZam)}</span>`}${pilna ? '<span class="urgent-badge m-0"><i class="bi bi-fire"></i>PILNE</span>' : ''}</div>
-        ${row.powod ? `<div class="powod">${escapeHtml(row.powod)}</div>` : ''}
+        ${prPlakietka(row)}${row.powod ? `<div class="powod">${escapeHtml(row.powod)}</div>` : ''}
         ${akcje.includes('openOrderDetails') ? '' : `<div class="akcje" onclick="event.stopPropagation()">${akcje}</div>`}</div>`;
 }
 
@@ -333,7 +385,8 @@ function mozeOdebrac(row) {
 
 function historiaHtml(row) {
     const l = MAG ? MAG.historia.filter(h => String(h.id) === String(row.id)) : [];
-    return l.length ? `<div class="mt-4"><div class="detail-label mb-2">Kto i kiedy</div><div class="hist">${l.map(h => `<div><b>${escapeHtml(h.status)}</b> – ${escapeHtml(h.kto)}<small>${formatDate(h.czas, true)}${h.uwagi ? ' · ' + escapeHtml(h.uwagi) : ''}</small></div>`).join('')}</div></div>` : '';
+    const pr = prPlakietka(row);
+    return (pr ? `<div class="mt-4"><div class="detail-label mb-2">Wniosek PR</div>${pr}</div>` : '') + (l.length ? `<div class="mt-4"><div class="detail-label mb-2">Kto i kiedy</div><div class="hist">${l.map(h => `<div><b>${escapeHtml(h.status)}</b> – ${escapeHtml(h.kto)}<small>${formatDate(h.czas, true)}${h.uwagi ? ' · ' + escapeHtml(h.uwagi) : ''}</small></div>`).join('')}</div></div>` : '');
 }
 
 /* ---------- koszty ---------- */
@@ -468,6 +521,8 @@ function opiszLimit(tr) {
     tr.classList.toggle('lim-zmiana', zmiana);
     tr.querySelector('.lim-opis').innerHTML = zle ? '<span class="text-danger">„Uzupełnij do” musi być większe niż minimum</span>' : !mn ? '<span class="text-muted">bez automatu</span>'
         : z ? `już zamówione: ${escapeHtml(z.ilosc)} ${escapeHtml(j)}` : p.pauza && ile ? `automat wstrzymany do ${formatDate(p.pauza)}` : ile ? `<b class="text-danger">zamówi od razu ${ile} ${escapeHtml(j)}</b>` : `przy ${mn} zamówi ok. ${(mx > mn ? mx : mn * 2) - mn} ${escapeHtml(j)}`;
+    const kw = mn && !zle && wPLN(p) ? ((mx > mn ? mx : mn * 2) - mn) * liczba(p.cena) : 0;
+    if (kw) tr.querySelector('.lim-opis').innerHTML += `<small class="lim-pr ${kw >= PR_MIN ? 'ok' : ''}">${formatPrice(kw)} · ${kw >= PR_MIN ? 'osobna PR' : 'połączy się z innymi do 500 zł'}</small>`;
 }
 
 function licznikLimitow() {
@@ -494,6 +549,7 @@ function v3Render() {
     pilnujZgodnosci();
     ['stat-oczekujace', 'stat-zaakceptowane', 'stat-zamowione', 'stat-do-odbioru'].forEach((id, i) => { const c = getCounts(); policz(el(id), [c.pending, c.approved, c.shipping, c.pickup][i]); });
     rysujMagazyn();
+    rysujPaczkiPr();
     if (currentView === 'costs') rysujKoszty();
     // nie nadpisuj limitów, które ktoś właśnie wpisuje
     if (currentView === 'limits' && !document.querySelector('.lim-zmiana') && !el('limityBox').contains(document.activeElement)) rysujLimity();
@@ -509,6 +565,8 @@ function v3Widok(view) {
 
 document.addEventListener('click', e => {
     const kat = e.target.closest('[data-kat]'); if (kat) { QZ.kat = kat.dataset.kat; rysujMagazyn(true); return; }
+    const dob = e.target.closest('[data-dobierz]');
+    if (dob) { ustawIlosc(dob.dataset.dobierz, Number(dob.dataset.ile)); rysujMagazyn(); rysujPaczkiPr(); showToast('Dodano do koszyka. Wyślij go w „Szybkie zamówienie”.'); return; }
     const us = e.target.closest('[data-usun]'); if (us) { ustawIlosc(us.dataset.usun, 0); rysujMagazyn(); return; }
     const b = e.target.closest('button[data-q]'); if (!b) return;
     const kafel = b.closest('[data-poz]'), id = kafel.dataset.poz, p = MAG.pozycje.find(x => String(x.id) === id); if (!p) return;
@@ -523,5 +581,6 @@ document.addEventListener('change', e => {
 document.addEventListener('keydown', e => { if (e.key === 'Escape') zamknijDecyzje(); });
 el('quickSzukaj').addEventListener('input', function () { QZ.szukaj = this.value; rysujMagazyn(); });
 el('kosztyOkres').addEventListener('change', rysujKoszty);
+el('koszStrefa').addEventListener('change', rysujKoszyk);
 setInterval(() => { if (currentRole !== 'none' && !document.hidden && Date.now() - magCzas > 110000 && sesjaToken()) wczytajMagazyn(); }, 30000);
 el('limityBox').addEventListener('input', e => { const tr = e.target.closest('[data-lim]'); if (tr) { opiszLimit(tr); licznikLimitow(); } });
