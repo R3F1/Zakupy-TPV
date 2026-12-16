@@ -1096,7 +1096,7 @@
         }
 
     </style>
-    <link rel="stylesheet" href="v3.css?v=3.2.0">
+    <link rel="stylesheet" href="v3.css?v=3.3.0">
 </head>
 <body>
 
@@ -1311,6 +1311,7 @@
                     </button>
                 </div>
 
+                <div id="prBox"></div>
                 <div id="konczySieBox"></div>
 
                 <div class="dashboard-grid">
@@ -1457,6 +1458,7 @@
                         <select id="koszStrefa" class="form-select"><option>LCDR</option><option>LCM</option><option>OCR</option></select>
                         <div class="form-check form-switch mt-3"><input class="form-check-input" type="checkbox" id="koszPrio"><label class="form-check-label" for="koszPrio">Pilne</label></div>
                         <div class="koszyk-suma"><span>Razem (szacunkowo)</span><b id="koszSuma">0 zł</b></div>
+                        <div class="kosz-pr" id="koszPr"></div>
                         <button class="btn btn-primary py-3" id="koszWyslij" onclick="wyslijKoszyk()" disabled><i class="bi bi-send me-2"></i>Wyślij do akceptacji</button>
                     </aside>
                 </div>
@@ -4305,6 +4307,6 @@ ${buildGeminiDataContext()}`;
     }
 
 </script>
-<script src="v3.js?v=3.2.0"></script>
+<script src="v3.js?v=3.3.0"></script>
 </body>
 </html>

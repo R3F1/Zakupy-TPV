@@ -91,6 +91,7 @@ function doPost(e) {
       try { wynik.auto = autoZamow(); } catch (err) { wynik.auto_blad = String(err); }
     }
     else if (b.akcja === 'auto_zamow') wynik.auto = autoZamow();
+    else if (b.akcja === 'pr_stan') wynik.pr = zapiszStanPr(b.pr);
     else if (b.akcja === 'zgl_usun') wynik.usuniete = usunZgl(b.ids || []);
     else if (b.akcja === 'pozycje') upsert('Pozycje', b.ze_stanem ? b.pozycje || [] : bez(b.pozycje || [], ['stan', 'w_drodze']), true);
     else if (b.akcja === 'pracownicy') upsert('Pracownicy', b.pracownicy || [], false);
@@ -325,16 +326,58 @@ function wstrzymane() {
 
 /** Automatyczne zamawianie: stan <= min i brak otwartego zgłoszenia -> zgłoszenie do Zakupy-TPV. */
 function autoZamow() {
-  const otw = otwarteZgl(), stop = wstrzymane(), l = [];
+  const otw = otwarteZgl(), stop = wstrzymane(), l = [], kand = [];
+  let grosze = 0; // suma nowych zamówień tańszych niż PR_MIN
   lista('Pozycje').forEach(function (p) {
     if (/^(nie|false|0)$/i.test(String(p.aktywna))) return;
     const s = Number(p.stan) || 0, wd = Number(p.w_drodze) || 0, mn = Number(p.min) || 0, mx = Number(p.max) || 0;
-    if (mn <= 0 || s > mn || otw[String(p.id)] || stop[String(p.id)]) return;
-    const q = Math.max(0, Math.ceil((mx > mn ? mx : mn * 2) - s - wd));
-    if (q > 0) l.push({ pozycja_id: p.id, ilosc: q });
+    if (mn <= 0 || otw[String(p.id)] || stop[String(p.id)]) return;
+    const q = Math.max(0, Math.ceil((mx > mn ? mx : mn * 2) - s - wd)), kw = wPLN(p) ? kwota(p.cena) * q : 0;
+    if (q <= 0) return;
+    if (s <= mn) { l.push({ pozycja_id: p.id, ilosc: q }); if (kw < PR_MIN) grosze += kw; }
+    else if (kw && s <= mn * 2) kand.push({ pozycja_id: p.id, ilosc: q, kwota: kw, blisko: s / mn });
   });
-  if (!l.length) return 0;
-  return wyslijDoZakupow({ kto: 'Automat', pozycje: l, urzadzenie: 'automat' }).wyslane;
+  const dobrane = dobierzDoPr(grosze, kand);
+  let n = 0;
+  if (l.length) n += wyslijDoZakupow({ kto: 'Automat', pozycje: l, urzadzenie: 'automat' }).wyslane;
+  if (dobrane.length) n += wyslijDoZakupow({ kto: 'Automat, dobrane do PR', pozycje: dobrane, urzadzenie: 'automat' }).wyslane;
+  return n;
+}
+
+const PR_MIN = 500, PR_MAX = 1000; // PR nie może być poniżej 500 zł; celujemy do 1000 zł (tak samo liczy apka zakupowa)
+function wPLN(p) { return (p.waluta || 'PLN') === 'PLN'; }
+
+/**
+ * Tanie zamówienie samo nie zrobi PR-ki. Automat dokłada wtedy produkty, które też się kończą (stan do 2 × minimum),
+ * ale tylko gdy razem wychodzi 500–1000 zł. Rusza przy nowym tanim zamówieniu albo gdy zaakceptowane czeka na PR ponad 3 dni.
+ */
+function dobierzDoPr(nowe, kand) {
+  const poz = {}, pr = {}; let suma = nowe, czeka = false;
+  lista('Pozycje').forEach(function (p) { poz[String(p.id)] = p; });
+  stanPr().forEach(function (x) { if (x.s !== 'błąd' && !(x.s === 'czeka' && /^zbieram/.test(x.o))) pr[x.id] = true; });
+  lista('Zgloszenia').forEach(function (z) {
+    const p = poz[String(z.pozycja_id)], kw = kwota(z.cena_j) * (Number(z.ilosc) || 0);
+    if (!p || !wPLN(p) || z.przyjete || ['Oczekujące', 'Zaakceptowane'].indexOf(z.status) < 0 || (z.strefa || 'LCDR') !== 'LCDR' || pr[String(z.zakupy_id)] || kw >= PR_MIN) return;
+    suma += kw;
+    if (z.status === 'Zaakceptowane' && kw && Date.now() - new Date(z.czas).getTime() > 3 * 86400000) czeka = true;
+  });
+  if ((!nowe && !czeka) || suma >= PR_MIN) return [];
+  const out = [];
+  kand.sort(function (a, b) { return a.blisko - b.blisko; }).forEach(function (k) {
+    if (suma < PR_MIN && suma + k.kwota <= PR_MAX) { suma += k.kwota; out.push({ pozycja_id: k.pozycja_id, ilosc: k.ilosc }); }
+  });
+  return suma >= PR_MIN ? out : [];
+}
+
+/** Etap PR (szkic, numer) przysyłany przez apkę zakupową. Służy tylko do pokazania na stronie. */
+function stanPr() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('PR_STAN') || '[]'); } catch (e) { return []; }
+}
+function zapiszStanPr(l) {
+  l = (l || []).map(function (x) { return { id: String(x.id), d: String(x.d || ''), s: String(x.s || ''), n: String(x.n || ''), o: String(x.o || '').slice(0, 90) }; });
+  while (l.length && Utilities.newBlob(JSON.stringify(l)).getBytes().length > 8500) l.shift(); // limit właściwości skryptu to 9 kB
+  PropertiesService.getScriptProperties().setProperty('PR_STAN', JSON.stringify(l));
+  return l.length;
 }
 
 function wyslijDoZakupow(b) {
@@ -573,14 +616,14 @@ function daneStrony(bezZdjec) {
   return {
     pozycje: lista('Pozycje').filter(function (p) { return !/^(nie|false|0)$/i.test(String(p.aktywna)); }).map(function (p) {
       return { id: p.id, kategoria: p.kategoria, nazwa: p.nazwa, jednostka: p.jednostka, stan: p.stan, min: p.min, max: p.max,
-               w_drodze: p.w_drodze, cena: p.cena, link: p.link, kod: p.kod, zdjecie: bezZdjec ? undefined : p.zdjecie,
+               w_drodze: p.w_drodze, cena: p.cena, waluta: p.waluta || 'PLN', link: p.link, kod: p.kod, zdjecie: bezZdjec ? undefined : p.zdjecie,
                zuzycie30: Math.max(0, zuzycie[String(p.id)] || 0), pauza: stop[String(p.id)] ? new Date(stop[String(p.id)]).toISOString() : '' };
     }),
     zgloszenia: lista('Zgloszenia').map(function (z) {
       return { pozycja_id: z.pozycja_id, ilosc: z.ilosc, jednostka: z.jednostka, pracownik: z.pracownik, status: z.status,
                zakupy_id: String(z.zakupy_id || ''), czas: z.czas, przyjete: z.przyjete, cena_j: z.cena_j || '' };
     }),
-    historia: hist, czas: new Date().toISOString()
+    pr: stanPr(), historia: hist, czas: new Date().toISOString()
   };
 }
 
