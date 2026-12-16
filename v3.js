@@ -247,16 +247,25 @@ function rysujDecyzje() {
     w.innerHTML = `<div class="surface-card decyzja"><div class="dec-gora"><span>${DEC.i + 1} z ${DEC.l.length}</span><div class="pasek"><span style="width:${DEC.i / DEC.l.length * 100}%"></span></div><button class="btn btn-ghost" onclick="zamknijDecyzje()">Zamknij</button></div>
         <div class="dec-srodek">${fotoHtml(r.produkt)}<div>${r.priorytet === 'PILNE' ? '<span class="urgent-badge mb-2"><i class="bi bi-fire"></i>PILNE</span>' : ''}<h2>${escapeHtml(r.produkt)}</h2>
             <div class="text-muted">${escapeHtml(r.strefa || '-')} · ${escapeHtml(r.kto || '-')} · ${formatDate(r.dataZam)}</div>
-            <div class="dec-dane"><div><small>Ilość (${escapeHtml(r.jednostka || 'PCS')})${inna ? `, było ${escapeHtml(r.ilosc)}` : ''}</small><div class="krok mt-1"><button type="button" aria-label="Mniej" onclick="decIlosc(DEC.ile-1)">−</button><input type="number" min="1" max="99999" aria-label="Ilość" value="${DEC.ile}" onchange="decIlosc(this.value)"><button type="button" aria-label="Więcej" onclick="decIlosc(DEC.ile+1)">+</button></div></div><div><small>Podana cena</small>${r.cena ? formatPrice(inna ? liczba(r.cena) / (liczba(r.ilosc) || 1) * DEC.ile : r.cena) : 'brak'}</div>
+            <div class="dec-dane"><div><small>Ilość (${escapeHtml(r.jednostka || 'PCS')})<span id="decBylo">${inna ? `, było ${escapeHtml(r.ilosc)}` : ''}</span></small><div class="krok mt-1"><button type="button" aria-label="Mniej" onclick="decIlosc(DEC.ile-1)">−</button><input type="number" min="1" max="99999" aria-label="Ilość" value="${DEC.ile}" oninput="decWpisz(this.value)"><button type="button" aria-label="Więcej" onclick="decIlosc(DEC.ile+1)">+</button></div></div><div><small>Podana cena</small><span id="decCena">${r.cena ? formatPrice(inna ? liczba(r.cena) / (liczba(r.ilosc) || 1) * DEC.ile : r.cena) : 'brak'}</span></div>
             ${p ? `<div><small>Na stanie w magazynie</small>${escapeHtml(p.stan)} ${escapeHtml(p.jednostka)}</div><div><small>Minimum</small>${liczba(p.min) || 'nieustawione'}</div>` : ''}</div>
             ${r.powod ? `<div class="detail-box mb-2">${escapeHtml(r.powod)}</div>` : ''}${link !== '#' ? `<a class="btn btn-soft-primary" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer"><i class="bi bi-box-arrow-up-right me-2"></i>Zobacz w sklepie</a>` : ''}</div></div>
         ${DEC.powod ? `<div class="dec-powody">${POWODY.map(t => `<button type="button" class="qz-chip" onclick="el('decTekst').value=this.textContent">${t}</button>`).join('')}</div><textarea id="decTekst" class="form-control" rows="2" placeholder="Powód odrzucenia (wybierz albo wpisz)"></textarea>
             <div class="dec-przyciski"><button class="btn btn-ghost" onclick="DEC.powod=false;rysujDecyzje()">Wróć</button><button class="btn btn-danger" onclick="decyduj('Odrzucone')">Odrzuć</button></div>`
-        : `<div class="dec-przyciski"><button class="btn btn-outline-danger" onclick="DEC.powod=true;rysujDecyzje()"><i class="bi bi-x-lg me-2"></i>Odrzuć</button><button class="btn btn-success" onclick="decyduj('Zaakceptowane')"><i class="bi bi-check-lg me-2"></i>Akceptuj${inna ? ' ' + DEC.ile : ''}</button></div>
+        : `<div class="dec-przyciski"><button class="btn btn-outline-danger" onclick="DEC.powod=true;rysujDecyzje()"><i class="bi bi-x-lg me-2"></i>Odrzuć</button><button class="btn btn-success" onclick="decyduj('Zaakceptowane')"><i class="bi bi-check-lg me-2"></i>Akceptuj<span id="decAkc">${inna ? ' ' + DEC.ile : ''}</span></button></div>
             <div class="text-center mt-3"><button class="btn btn-ghost" onclick="DEC.i++;rysujDecyzje()">Pomiń na razie</button></div>`}</div>`;
 }
 
 function decIlosc(n) { DEC.ile = Math.min(99999, Math.max(1, Math.round(Number(n) || 1))); rysujDecyzje(); }
+
+function decWpisz(v) {
+    const r = globalData.find(x => x.id == DEC.l[DEC.i]); if (!r) return;
+    DEC.ile = Math.min(99999, Math.max(1, Math.round(Number(v) || liczba(r.ilosc) || 1)));
+    const inna = DEC.ile !== liczba(r.ilosc);
+    el('decBylo').textContent = inna ? `, było ${r.ilosc}` : '';
+    if (r.cena) el('decCena').textContent = formatPrice(liczba(r.cena) / (liczba(r.ilosc) || 1) * DEC.ile);
+    if (el('decAkc')) el('decAkc').textContent = inna ? ' ' + DEC.ile : '';
+}
 
 // Zmienia ilość i sprawdza w bazie, czy naprawdę się zapisała
 async function zmienIlosc(id, ile) {
@@ -361,10 +370,15 @@ function otwarteTegoProduktu(nazwa, pozaId = null) {
 
 // true = można wysłać. Produkt z magazynu ma zawsze tylko jedno otwarte zamówienie; przy innych tylko pytamy
 async function wolnoZamowic(nazwa, pozaId = null) {
+    if (pozycjaWg(nazwa)) { // ktoś mógł zamówić przed chwilą w kiosku
+        el('busyOverlay')?.classList.add('on');
+        try { const dane = await (await fetch(SCRIPT_URL)).json(); if (Array.isArray(dane)) { globalData = dane; przeliczCeny(); } } catch (_) { /* zostają dane z ekranu */ }
+        el('busyOverlay')?.classList.remove('on');
+    }
     const o = otwarteTegoProduktu(nazwa, pozaId);
     if (!o) return true;
     const opis = `„${nazwa}” jest już zamówione: ${o.ilosc} ${o.jednostka}, ${String(o.status).toLowerCase()} (${o.kto || '-'}).`;
-    if (pozycjaWg(nazwa)) { await openDialog({ title: 'To już jest zamówione', message: opis + ' Nie wysyłam drugi raz, żeby kierownik miał tylko jedno zamówienie.', confirmText: 'Rozumiem' }); return false; }
+    if (pozycjaWg(nazwa)) { pilnujZgodnosci(true); await openDialog({ title: 'To już jest zamówione', message: opis + ' Nie wysyłam drugi raz, żeby kierownik miał tylko jedno zamówienie.', confirmText: 'Rozumiem' }); return false; }
     return Boolean(await openDialog({ title: 'To już jest zamówione', message: opis + ' Zamówić mimo to jeszcze raz?', confirmText: 'Zamów jeszcze raz' }));
 }
 
@@ -381,14 +395,17 @@ function roznice() {
     return l;
 }
 
+// Odebrane na stronie, ale nieprzyjęte na stan (np. zerwało się połączenie)
+const nieprzyjete = () => MAG ? MAG.zgloszenia.filter(z => z.status === 'Odebrane' && !z.przyjete).map(z => ({ z, r: globalData.find(x => String(x.id) === String(z.zakupy_id)), nazwa: (MAG.pozycje.find(p => String(p.id) === String(z.pozycja_id)) || {}).nazwa || 'Zamówienie ' + z.zakupy_id })) : [];
+
 async function pilnujZgodnosci(wymus = false) {
-    const b = el('zgodnosc'), l = roznice();
+    const b = el('zgodnosc'), l = roznice(), np = nieprzyjete().length, podpis = l.join('|');
     b.style.display = MAG ? '' : 'none';
-    b.className = 'zgodnosc ' + (l.length ? 'zle' : 'ok');
-    b.innerHTML = l.length ? `<i class="bi bi-arrow-repeat"></i>Różnice z kioskiem: ${l.length}` : '<i class="bi bi-check-circle-fill"></i>Zgodne z kioskiem';
+    b.className = 'zgodnosc ' + (l.length || np ? 'zle' : 'ok');
+    b.innerHTML = l.length ? `<i class="bi bi-arrow-repeat"></i>Różnice z kioskiem: ${l.length}` : np ? `<i class="bi bi-box-seam"></i>Do przyjęcia na stan: ${np}` : '<i class="bi bi-check-circle-fill"></i>Zgodne z kioskiem';
     b.title = l.join('\n');
-    if (!l.length || !sesjaToken() || pilnujZgodnosci.trwa || window.tpvZapisTrwa || (!wymus && Date.now() - (pilnujZgodnosci.kiedy || 0) < 60000)) return;
-    pilnujZgodnosci.trwa = true; pilnujZgodnosci.kiedy = Date.now();
+    if (!l.length || !sesjaToken() || pilnujZgodnosci.trwa || window.tpvZapisTrwa || (!wymus && Date.now() - (pilnujZgodnosci.kiedy || 0) < (podpis === pilnujZgodnosci.co ? 600000 : 60000))) return;
+    pilnujZgodnosci.trwa = true; pilnujZgodnosci.kiedy = Date.now(); pilnujZgodnosci.co = podpis;
     const zapisy = window.tpvZapisy || 0;
     try {
         await magApi({ akcja: 'strona_uzgodnij' });
@@ -398,15 +415,25 @@ async function pilnujZgodnosci(wymus = false) {
     if (!document.querySelector('.row-checkbox:checked')) renderAll();
 }
 
-function pokazZgodnosc() {
-    const l = roznice();
-    openDialog({ title: 'Strona i kiosk', message: l.length ? l.join('\n') : 'Wszystkie otwarte zamówienia mają tę samą ilość i status na stronie i w kiosku.', confirmText: l.length ? 'Uzgodnij teraz' : 'OK' }).then(x => { if (x && l.length) pilnujZgodnosci(true); });
+async function pokazZgodnosc() {
+    const l = roznice(), np = nieprzyjete(), moje = np.filter(x => x.r && mozeOdebrac(x.r));
+    const tresc = [...l, ...np.map(x => `${x.nazwa}: odebrane (${x.z.ilosc} ${x.z.jednostka || 'PCS'}), ale jeszcze nie na stanie`)];
+    const ok = await openDialog({ title: 'Strona i kiosk', message: tresc.length ? tresc.join('\n') + (np.length && !moje.length ? '\n\nDostawę przyjmie na stan lider strefy albo kiosk.' : '') : 'Wszystkie otwarte zamówienia mają tę samą ilość i status na stronie i w kiosku.',
+        confirmText: moje.length ? 'Przyjmij na stan' : l.length ? 'Uzgodnij teraz' : 'OK' });
+    if (!ok) return;
+    for (const x of moje) { try { await magApi({ akcja: 'strona_odbierz', id: String(x.r.id) }); showToast(`${x.nazwa}: stan w kiosku zwiększony.`); } catch (e) { showToast(e.message, 'danger'); } }
+    if (moje.length) renderAll();
+    if (l.length) pilnujZgodnosci(true);
 }
 
-// Baza nie przelicza ceny po zmianie ilości: dla otwartych zamówień z magazynu liczymy ją z ceny pozycji
+// Kwota zamówienia z magazynu = cena za sztukę z chwili zamówienia × aktualna ilość (baza trzyma kwotę sprzed zmiany ilości)
 function przeliczCeny() {
     if (!MAG) return;
-    globalData.forEach(r => { const p = otwartaRow(r) && MAG.zgloszenia.some(z => String(z.zakupy_id) === String(r.id)) && pozycjaWg(r.produkt); if (p && liczba(p.cena)) r.cena = Math.round(liczba(p.cena) * liczba(r.ilosc) * 100) / 100; });
+    const wg = new Map(MAG.zgloszenia.filter(z => z.zakupy_id && liczba(z.cena_j)).map(z => [String(z.zakupy_id), z]));
+    globalData.forEach(r => {
+        const z = wg.get(String(r.id)), p = z && MAG.pozycje.find(x => String(x.id) === String(z.pozycja_id));
+        if (p && klucz(p.nazwa) === klucz(r.produkt)) r.cena = Math.round(liczba(z.cena_j) * liczba(r.ilosc) * 100) / 100;
+    });
 }
 
 /* ---------- limity ---------- */
@@ -483,7 +510,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => {
     if (!e.target.dataset || e.target.dataset.q !== 'ile') return;
-    ustawIlosc(e.target.closest('[data-poz]').dataset.poz, e.target.value); e.target.blur(); rysujMagazyn();
+    ustawIlosc(e.target.closest('[data-poz]').dataset.poz, e.target.value); e.target.blur(); setTimeout(rysujMagazyn, 300); // później, żeby nie zgubić kliknięcia w inny kafelek
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') zamknijDecyzje(); });
 el('quickSzukaj').addEventListener('input', function () { QZ.szukaj = this.value; rysujMagazyn(); });

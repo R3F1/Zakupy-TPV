@@ -26,7 +26,7 @@ const ARK = {
   Pracownicy: ['id', 'nr', 'imie', 'dzial', 'rola', 'aktywny'],
   Ruchy: ['id', 'data', 'typ', 'pracownik', 'pracownik_nr', 'pozycja_id', 'pozycja', 'ilosc', 'stan_po', 'uwagi', 'urzadzenie', 'zgloszenie_id'],
   Zgloszenia: ['id', 'czas', 'pozycja_id', 'produkt', 'ilosc', 'jednostka', 'kto', 'pracownik', 'strefa', 'status', 'powod',
-               'zakupy_id', 'status_czas', 'przyjete']
+               'zakupy_id', 'status_czas', 'przyjete', 'cena_j']
 };
 const TEKST = { Pracownicy: ['nr'], Pozycje: ['kod'], Zgloszenia: ['zakupy_id'] }; // bez gubienia zer na początku
 const LICZBY = ['stan', 'min', 'max', 'w_drodze', 'cena', 'ilosc', 'stan_po'];
@@ -238,15 +238,15 @@ function zapiszRuchy(ruchy) {
     lista('Zgloszenia').forEach(function (z) {
       zglIlosc[String(z.id)] = Number(z.ilosc) || 0;
       if (z.przyjete) juzPrzyjete[String(z.id)] = true;
-      else if (['Zamówione', 'Do odbioru', 'Odebrane'].indexOf(z.status) >= 0) zglDostawa[String(z.pozycja_id)] = String(z.id);
+      else if (['Zaakceptowane', 'Zamówione', 'Do odbioru', 'Odebrane'].indexOf(z.status) >= 0) zglDostawa[String(z.pozycja_id)] = String(z.id);
     });
 
   ruchy.forEach(function (m) {
     if (!m.id) return;
     if (juz[String(m.id)]) { przyjete.push(m.id); return; }
-    // ta sama dostawa przyjęta już na stronie albo w kiosku – nie dodawaj drugi raz
     // dostawa wpisana w kiosku bez wskazania zamówienia: przypisz do tego, które jest w drodze
     if (m.typ === 'PRZYJECIE' && !m.zgloszenie_id && zglDostawa[String(m.pozycja_id)] && !juzPrzyjete[zglDostawa[String(m.pozycja_id)]]) m.zgloszenie_id = zglDostawa[String(m.pozycja_id)];
+    // ta sama dostawa przyjęta już na stronie albo w kiosku – nie dodawaj drugi raz
     if (m.typ === 'PRZYJECIE' && m.zgloszenie_id) {
       if (juzPrzyjete[String(m.zgloszenie_id)]) { przyjete.push(m.id); return; }
       juzPrzyjete[String(m.zgloszenie_id)] = true;
@@ -290,13 +290,14 @@ function zapiszRuchy(ruchy) {
 
 /* ---------- Zakupy-TPV ---------- */
 
-/** Usuwa zgłoszenia z zakładki Zgloszenia (tylko w kiosku; w Zakupy-TPV zostają). */
+/** Usuwa zakończone zgłoszenia z zakładki Zgloszenia (w Zakupy-TPV zostają). Otwartych nie rusza, bo rozjechałoby się "w drodze". */
 function usunZgl(ids) {
   const T = czytaj('Zgloszenia'), chce = {};
   ids.forEach(function (i) { chce[String(i)] = true; });
+  const st = T.h.indexOf('status'), prz = T.h.indexOf('przyjete');
   let n = 0;
   for (let i = T.rows.length - 1; i >= 0; i--) {
-    if (chce[String(T.rows[i][0])]) { T.sh.deleteRow(i + 2); n++; }
+    if (chce[String(T.rows[i][0])] && (T.rows[i][st] === 'Odrzucone' || T.rows[i][prz])) { T.sh.deleteRow(i + 2); n++; }
   }
   return n;
 }
@@ -369,7 +370,7 @@ function wyslijDoZakupow_(b) {
     } catch (err) { bledy.push(p.nazwa + ': ' + err); return; }
     const zid = Utilities.getUuid().slice(0, 10);
     zgl.push({ id: zid, czas: new Date(), pozycja_id: p.id, produkt: p.nazwa, ilosc: q, jednostka: p.jednostka || 'PCS', kto: ktoZ,
-               pracownik: kto, strefa: strefa, status: 'Oczekujące', powod: '', zakupy_id: '', status_czas: '', przyjete: '' });
+               pracownik: kto, strefa: strefa, status: 'Oczekujące', powod: '', zakupy_id: '', status_czas: '', przyjete: '', cena_j: Number(p.cena) || '' });
     ruchy.push({ id: 'zgl-' + zid, typ: 'ZAMOWIONE', pozycja_id: p.id, ilosc: q, data: new Date().toISOString(), pracownik: kto,
                  pracownik_nr: b.kto_nr || '', uwagi: 'zgłoszone do Zakupy-TPV', urzadzenie: b.urzadzenie || '', zgloszenie_id: zid });
   });
@@ -389,6 +390,14 @@ function odswiezStatusy() {
   } finally { lock.releaseLock(); }
 }
 
+function kwota(x) { return Number(String(x === undefined || x === null ? '' : x).replace(',', '.')) || 0; }
+
+/** Numer po usuniętym zamówieniu może dostać nowe, więc sam numer nie wystarcza: produkt musi się zgadzać, a zamówienie nie może być nowsze niż przyjęcie. */
+function toSamo(z, o) {
+  return Boolean(o) && String(o.produkt || '').trim().toLowerCase() === String(z.produkt || '').trim().toLowerCase()
+    && !(z.przyjete && new Date(o.dataZam) > new Date(z.przyjete));
+}
+
 /**
  * Jedno zamówienie = jedno zgłoszenie, z tym samym statusem i ilością. Zakupy-TPV są źródłem prawdy:
  * - zmiana statusu, ilości, odrzucenie, usunięcie i wznowienie przechodzą do kiosku razem z "w drodze",
@@ -397,7 +406,7 @@ function odswiezStatusy() {
 function odswiezStatusyBezLocka() {
   const zgl = lista('Zgloszenia'), zam = zamowieniaZakupy();
   const poId = {}; zam.forEach(function (o) { poId[String(o.id)] = o; });
-  const uzyte = {}; zgl.forEach(function (z) { if (z.zakupy_id) uzyte[String(z.zakupy_id)] = true; });
+  const uzyte = {}; zgl.forEach(function (z) { const o = poId[String(z.zakupy_id)]; if (z.zakupy_id && (!o || toSamo(z, o))) uzyte[String(z.zakupy_id)] = true; });
   const zmiany = [], ruchy = [], otwarte = {};
   const korekta = function (z, typ, ilosc, uwagi) {
     ruchy.push({ id: 'uzg-' + Utilities.getUuid().slice(0, 13), typ: typ, pozycja_id: z.pozycja_id, ilosc: ilosc, uwagi: uwagi, urzadzenie: 'Zakupy-TPV', zgloszenie_id: z.id });
@@ -406,6 +415,7 @@ function odswiezStatusyBezLocka() {
   zgl.forEach(function (z) { if (z.status !== 'Odrzucone' && !z.przyjete) otwarte[String(z.pozycja_id)] = true; });
   zgl.forEach(function (z) {
     let o = z.zakupy_id ? poId[String(z.zakupy_id)] : null;
+    if (!toSamo(z, o)) o = null;
     const zm = { id: z.id };
     if (!o && !z.zakupy_id) {
       for (let i = 0; i < zam.length; i++) {
@@ -425,7 +435,7 @@ function odswiezStatusyBezLocka() {
       return;
     }
     // przyjęte na stan w kiosku -> zamówienie zamyka się też w Zakupy-TPV
-    if (z.przyjete && ['Zamówione', 'Do odbioru'].indexOf(o.status) >= 0) {
+    if (z.przyjete && ['Zaakceptowane', 'Zamówione', 'Do odbioru'].indexOf(o.status) >= 0) {
       const uw = (o.powod ? o.powod + '; ' : '') + 'przyjęte w kiosku';
       const odp = UrlFetchApp.fetch(ZAKUPY_URL, { method: 'post', contentType: 'text/plain;charset=utf-8', muteHttpExceptions: true, followRedirects: true,
         payload: JSON.stringify({ action: 'update', id: o.id, newStatus: 'Odebrane', reason: uw }) });
@@ -449,7 +459,7 @@ function odswiezStatusyBezLocka() {
     otwarte[String(p.id)] = true;
     const z = { id: Utilities.getUuid().slice(0, 10), czas: o.dataZam ? new Date(o.dataZam) : new Date(), pozycja_id: p.id, produkt: p.nazwa, ilosc: Number(o.ilosc),
       jednostka: o.jednostka || p.jednostka || 'PCS', kto: tekst(o.kto, 80), pracownik: tekst(o.kto, 80), strefa: o.strefa || '', status: o.status || 'Oczekujące',
-      powod: tekst(o.powod), zakupy_id: String(o.id), status_czas: new Date(), przyjete: '' };
+      powod: tekst(o.powod), zakupy_id: String(o.id), status_czas: new Date(), przyjete: '', cena_j: kwota(o.cena) / Number(o.ilosc) || '' };
     zmiany.push(z);
     korekta(z, 'ZAMOWIONE', z.ilosc, 'zamówione w Zakupy-TPV');
   });
@@ -568,7 +578,7 @@ function daneStrony(bezZdjec) {
     }),
     zgloszenia: lista('Zgloszenia').map(function (z) {
       return { pozycja_id: z.pozycja_id, ilosc: z.ilosc, jednostka: z.jednostka, pracownik: z.pracownik, status: z.status,
-               zakupy_id: String(z.zakupy_id || ''), czas: z.czas, przyjete: z.przyjete };
+               zakupy_id: String(z.zakupy_id || ''), czas: z.czas, przyjete: z.przyjete, cena_j: z.cena_j || '' };
     }),
     historia: hist, czas: new Date().toISOString()
   };
@@ -576,7 +586,8 @@ function daneStrony(bezZdjec) {
 
 function zglZakupy(id) {
   if (!id) return null;
-  return lista('Zgloszenia').filter(function (z) { return String(z.zakupy_id) === id; })[0] || null;
+  const l = lista('Zgloszenia').filter(function (z) { return String(z.zakupy_id) === id; });
+  return l.filter(function (z) { return !z.przyjete; }).pop() || l.pop() || null;
 }
 
 function zamowieniaZakupy() {
@@ -605,7 +616,8 @@ function uzgodnijZgl(id) {
   const z = zglZakupy(id);
   if (!z || z.przyjete || z.status === 'Odrzucone') return '';
   const o = zamowieniaZakupy().filter(function (x) { return String(x.id) === id; })[0];
-  const bylo = Number(z.ilosc) || 0, jest = o ? Number(o.ilosc) || 0 : 0;
+  const bylo = Number(z.ilosc) || 0, jest = toSamo(z, o) ? Number(o.ilosc) || 0 : 0;
+  if (o && !toSamo(z, o)) return ''; // ten numer ma już inne zamówienie, wyrówna je pełne uzgadnianie
   if (o && bylo === jest) return '';
   zapiszRuchy([{ id: 'uzg-' + Utilities.getUuid().slice(0, 13), typ: 'KOREKTA_W_DRODZE', pozycja_id: z.pozycja_id, ilosc: jest - bylo,
     uwagi: o ? 'zmiana ilości w Zakupy-TPV' : 'usunięte w Zakupy-TPV', urzadzenie: 'strona Zakupy-TPV' }]);
