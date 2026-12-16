@@ -1096,7 +1096,7 @@
         }
 
     </style>
-    <link rel="stylesheet" href="v3.css?v=3.0.0">
+    <link rel="stylesheet" href="v3.css?v=3.1.0">
 </head>
 <body>
 
@@ -1221,6 +1221,9 @@
             <button class="nav-action" id="nav-costs" onclick="switchAppView('costs', this)">
                 <i class="bi bi-bar-chart"></i><span>Koszty</span>
             </button>
+            <button class="nav-action tylko-zakupy" id="nav-limits" onclick="switchAppView('limits', this)">
+                <i class="bi bi-sliders"></i><span>Limity</span>
+            </button>
         </nav>
 
         <div class="sidebar-footer">
@@ -1253,6 +1256,7 @@
             </div>
 
             <div id="logoutBar" class="topbar-actions">
+                <button type="button" class="zgodnosc" id="zgodnosc" style="display:none" onclick="pokazZgodnosc()"></button>
                 <span class="odswiezono" id="odswiezono"></span>
                 <button class="btn btn-icon btn-ghost" onclick="loadData()" title="Odśwież dane">
                     <i class="bi bi-arrow-clockwise"></i>
@@ -1456,6 +1460,16 @@
                         <button class="btn btn-primary py-3" id="koszWyslij" onclick="wyslijKoszyk()" disabled><i class="bi bi-send me-2"></i>Wyślij do akceptacji</button>
                     </aside>
                 </div>
+            </section>
+
+            <!-- LIMITY -->
+            <section id="view-limits" class="app-view">
+                <div class="section-heading mb-4">
+                    <div><h2>Limity automatycznych zamówień</h2><p>Gdy stan spadnie do minimum, kierownik sam dostaje jedno zamówienie z ilością potrzebną, żeby uzupełnić zapas.</p></div>
+                    <button class="btn btn-primary" id="limityZapisz" onclick="zapiszLimity()" disabled>Zapisz limity</button>
+                </div>
+                <div class="surface-card" style="overflow:auto"><table class="table lim-tabela align-middle">
+                    <thead><tr><th>Produkt</th><th>Na stanie</th><th>Zużycie 30 dni</th><th>Minimum</th><th>Uzupełnij do</th><th>Co zrobi automat</th></tr></thead><tbody id="limityBox"></tbody></table></div>
             </section>
 
             <!-- KOSZTY -->
@@ -1797,6 +1811,7 @@
         dashboard: ['Panel główny', 'Najważniejsze informacje o aktualnych zakupach.'],
         'new-order': ['Nowe zapotrzebowanie', 'Przygotuj i wyślij nowe zgłoszenie zakupowe.'],
         quick: ['Magazyn', 'Produkty i stany prosto z kiosku.'],
+        limits: ['Limity', 'Kiedy i ile zamówić automatycznie.'],
         costs: ['Koszty', 'Na co i gdzie idą pieniądze.'],
         orders: ['Zamówienia', 'Przeglądaj i obsługuj proces zakupowy.']
     };
@@ -1941,7 +1956,7 @@
         currentView = view;
         document.querySelectorAll('.app-view').forEach(section => section.classList.remove('active'));
 
-        const id = view === 'dashboard' ? 'view-dashboard' : view === 'new-order' ? 'view-lider' : view === 'quick' ? 'view-quick' : view === 'costs' ? 'view-costs' : 'view-table';
+        const id = view === 'dashboard' ? 'view-dashboard' : view === 'new-order' ? 'view-lider' : view === 'quick' ? 'view-quick' : view === 'costs' ? 'view-costs' : view === 'limits' ? 'view-limits' : 'view-table';
         const target = document.getElementById(id);
         if (target) target.classList.add('active');
 
@@ -2124,6 +2139,7 @@
     }
 
     function renderAll() {
+        przeliczCeny();
         updateStatistics();
         renderDashboard();
         renderMojeZadania();
@@ -2606,6 +2622,7 @@
 
     async function submitOrder(e) {
         e.preventDefault();
+        if (!(await wolnoZamowic(document.getElementById('produkt').value))) return;
         const btn = document.getElementById('submitOrderBtn');
         const originalText = btn.innerHTML;
         btn.disabled = true;
@@ -2635,6 +2652,7 @@
             updateFormPreview();
             showToast('Zapotrzebowanie zostało wysłane.');
             await loadData();
+            pilnujZgodnosci(true);
             openOrdersWithFilter('oczekujące', false, document.getElementById('nav-pending'));
         } catch (error) {
             showToast('Błąd podczas wysyłania zgłoszenia.', 'danger');
@@ -2823,6 +2841,7 @@
     }
 
     async function resendOrder(id, btnElement) {
+        if (!(await wolnoZamowic((globalData.find(r => r.id == id) || {}).produkt, id))) return;
         const comment = await openDialog({
             title: 'Wyślij ponownie',
             message: 'Dodaj informację o wprowadzonych poprawkach. Komentarz będzie widoczny dla Kierownika.',
@@ -2910,6 +2929,7 @@
     async function buyAgain(id) {
         const orderData = globalData.find(item => item.id == id);
         if (!orderData) return;
+        if (!(await wolnoZamowic(orderData.produkt, id))) return;
 
         const confirmed = await openDialog({
             title: 'Kup ponownie',
@@ -2939,6 +2959,7 @@
             showToast('Zapotrzebowanie zostało wysłane ponownie.');
             closeDetails();
             await loadData();
+            pilnujZgodnosci(true);
         } catch (_) {
             showToast('Błąd ponownego wysyłania.', 'danger');
         }
@@ -4284,6 +4305,6 @@ ${buildGeminiDataContext()}`;
     }
 
 </script>
-<script src="v3.js?v=3.0.0"></script>
+<script src="v3.js?v=3.1.0"></script>
 </body>
 </html>

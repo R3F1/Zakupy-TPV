@@ -164,3 +164,13 @@ body.widok-tablica .table-shell, body.widok-tablica #ordersCards { display:none 
 @media (max-width:1180px) { .qz { grid-template-columns:1fr; } .koszyk { position:static; max-height:none; } .koszty-siatka { grid-template-columns:1fr; } }
 @media (max-width:700px) { .dec-srodek { grid-template-columns:1fr; } .dec-srodek .foto { width:100%; } .koszty-kpi { grid-template-columns:1fr; } #mojeZadania { grid-template-columns:1fr; } }
 @media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation-duration:.01ms !important; animation-delay:0s !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; } }
+
+/* 3.1: zgodność z kioskiem, limity */
+.zgodnosc { border:1px solid var(--tpv-border); background:var(--tpv-surface-2); color:var(--tpv-text); border-radius:999px; padding:7px 13px; font-size:12.5px; font-weight:600; display:inline-flex; align-items:center; gap:7px; white-space:nowrap; }
+.zgodnosc.ok i { color:#17a673; } .zgodnosc.zle { border-color:#e08a12; } .zgodnosc.zle i { color:#e08a12; }
+#actionModalMessage { white-space:pre-line; }
+.lim-pole { width:110px; min-height:42px; font-size:15px; }
+.lim-tabela { min-width:900px; } .lim-tabela tbody tr { cursor:default; } .lim-tabela tbody td { padding:10px 12px; font-size:13.5px; }
+.lim-zmiana { box-shadow:inset 4px 0 0 var(--tpv-teal); }
+.dec-dane .krok { padding:0; background:var(--tpv-surface); }
+@media (max-width:1180px) { .zgodnosc { display:none !important; } }
