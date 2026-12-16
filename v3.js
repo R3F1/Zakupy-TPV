@@ -142,12 +142,12 @@ function prPlakietka(row) {
     return `<div class="pr-znak ${k}"><i class="bi ${i}"></i>${escapeHtml(t)}</div>`;
 }
 
-// Małe zamówienia, które same nie zrobią PR-ki, wg strefy
+// Małe zamówienia produktów z magazynku, które same nie zrobią PR-ki, wg strefy. Reszta może iść z zaliczki, więc jej nie zbieramy.
 function prMale() {
     const g = new Map();
     globalData.forEach(r => {
         const s = normalizeStatus(r.status), kw = liczba(r.cena);
-        if (!['oczekujące', 'zaakceptowane'].includes(s) || !kw || kw >= PR_MIN || prPozaPaczka(r) || !wPLN(pozycjaWg(r.produkt))) return;
+        if (!['oczekujące', 'zaakceptowane'].includes(s) || !kw || kw >= PR_MIN || prPozaPaczka(r) || !pozycjaWg(r.produkt) || !wPLN(pozycjaWg(r.produkt))) return;
         const k = r.strefa || 'LCDR'; if (!g.has(k)) g.set(k, []); g.get(k).push(r);
     });
     return [...g].sort((a, b) => (b[0] === 'LCDR') - (a[0] === 'LCDR')).map(([strefa, l]) => {
@@ -169,7 +169,7 @@ function rysujPaczkiPr() {
         const razem = zaakc + czeka, brak = PR_MIN - razem, w = x => Math.min(100, x / PR_MIN * 100);
         const pod = MAG && currentRole === 'lukasz' && strefa === 'LCDR' && brak > 0 ? prPodpowiedzi(razem) : [];
         const opis = brak > 0 ? `Brakuje <b>${formatPrice(brak)}</b>. Szkic powstanie, gdy zbierze się ${PR_MIN} zł.` : czeka && zaakc < PR_MIN ? 'Kwota wystarczy. Szkic powstanie po akceptacji kierownika.' : 'Kwota wystarczy. Szkic zrobi się sam.';
-        return `<div class="surface-card dashboard-card mt-3 pr-karta"><div class="pr-gora"><div><h2>Zbieram na PR · ${escapeHtml(strefa)}</h2><p>${opis}</p></div><div class="pr-kwota"><b>${formatPrice(razem)}</b><span>z ${PR_MIN} zł</span></div></div>
+        return `<div class="surface-card dashboard-card mt-3 pr-karta"><div class="pr-gora"><div><h2>Magazynek: zbieram na PR · ${escapeHtml(strefa)}</h2><p>${opis}</p></div><div class="pr-kwota"><b>${formatPrice(razem)}</b><span>z ${PR_MIN} zł</span></div></div>
             <div class="pr-pasek" role="img" aria-label="Zebrane ${Math.round(razem)} z ${PR_MIN} zł"><span class="zaakc" style="width:${w(zaakc)}%"></span><span class="czeka" style="width:${Math.min(100 - w(zaakc), w(czeka))}%"></span></div>
             <div class="pr-legenda">${zaakc ? `<span><i class="zaakc"></i>zaakceptowane ${formatPrice(zaakc)}</span>` : ''}${czeka ? `<span><i class="czeka"></i>czeka na kierownika ${formatPrice(czeka)}</span>` : ''}</div>
             <div class="pr-lista">${l.map(r => `<button type="button" class="pr-poz" onclick="openOrderDetails(${Number(r.id)})">${fotoHtml(r.produkt)}<span><b>${escapeHtml(r.produkt)}</b><small>${escapeHtml(r.ilosc)} ${escapeHtml(r.jednostka || 'PCS')} · ${formatPrice(r.cena)}</small></span></button>`).join('')}
