@@ -664,7 +664,27 @@ function efekt(html, blad) {
   fxT = setTimeout(() => { el.classList.add('wyj'); fxT = setTimeout(() => { el.className = ''; el.innerHTML = ''; }, 350); }, blad ? 1800 : 1300);
 }
 const inicjaly = imie => String(imie).split(/\s+/).map(x => x[0] || '').join('').slice(0, 2).toUpperCase();
-function zaloguj(o) {
+// Hasło (PIN admina). Po 5 błędach blokada na 5 minut, także po odświeżeniu strony.
+async function sprawdzPin(tytul) {
+  const b = load('mgz_pinbl', {n:0, do:0});
+  if (Date.now() < b.do) { dzwiek('blad'); toast(`Za dużo błędnych prób. Spróbuj za ${Math.ceil((b.do - Date.now()) / 60000)} min`, true); return false; }
+  const p = await numpad(tytul, {ukryj:true});
+  if (p == null || p === '') return false;
+  const ok = String(p) === String(cfg.pin), n = ok ? 0 : b.n + 1;
+  localStorage.setItem('mgz_pinbl', JSON.stringify(n >= 5 ? {n:0, do:Date.now() + 5 * 60000} : {n, do:0}));
+  if (!ok) { dzwiek('blad'); toast('Złe hasło', true); }
+  return ok;
+}
+let logNr = 0;
+async function zaloguj(o) {
+  const nr = ++logNr;
+  // sam numer administratora nie wystarcza: znają go inni
+  if (isAdminOsoba(o) && !(S.admin && S.osoba && String(S.osoba.id) === String(o.id))) {
+    S.osoba = null; S.admin = false; touch();
+    const ok = await sprawdzPin(`${String(o.imie).split(/\s+/)[0]}, podaj hasło administratora`);
+    if (nr !== logNr) return; // w międzyczasie zalogował się ktoś inny
+    if (!ok) { wyloguj(); return; }
+  }
   S.osoba = o; S.zamSel = {}; touch();
   const g = new Date().getHours(), imie = String(o.imie).split(/\s+/)[0];
   efekt(`<div class="av2">${esc(inicjaly(o.imie))}</div><div class="hi">${g < 18 ? 'Cześć' : 'Dobry wieczór'}, ${esc(imie)}!</div><div class="sub">Wybierz materiał</div>`);
@@ -709,7 +729,7 @@ document.addEventListener('keydown', e => {
 /* ---------- bezczynność ---------- */
 let idleT;
 function touch() { clearTimeout(idleT); idleT = setTimeout(() => {
-  if (S.ekran === 'start' && !S.osoba && !S.menu) return;
+  if (S.ekran === 'start' && !S.osoba && !S.menu && !$('#modal').classList.contains('on')) return;
   if ($('#modal').classList.contains('on')) closeModal(null);
   wyloguj();
 }, (cfg.idle || 90) * 1000); }
@@ -1155,10 +1175,8 @@ function render() {
 /* =========================== AKCJE =========================== */
 async function wymagajAdmin() {
   if (S.admin) return true;
-  const p = await numpad('PIN admina (lub zeskanuj kartę admina)', {ukryj:true});
-  if (p == null) return false;
-  if (String(p) === String(cfg.pin)) { S.admin = true; return true; }
-  toast('Zły PIN', true); return false;
+  if (!await sprawdzPin('Hasło administratora (PIN)')) return false;
+  S.admin = true; return true;
 }
 // Wysyła zgłoszenia [{p, q}] do Zakupy-TPV (przez arkusz albo bezpośrednio). Zwraca true, gdy wszystko poszło.
 async function wyslijZakupy(l) {
