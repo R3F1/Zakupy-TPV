@@ -79,6 +79,13 @@ h3{margin:22px 0 10px;font-size:16px;font-weight:600;color:var(--mute)}
 .pill.zamPill{background:#fff7ed;color:#c2410c;border:1px solid #f5c18a;display:inline-flex;align-items:center;gap:4px}
 .pill.zamPill svg.i{width:15px;height:15px}
 .zamInfo,.zamOk{display:flex;gap:14px;align-items:flex-start;text-align:left;border-radius:14px;padding:16px 18px;margin:14px 0;font-size:20px;background:#fff7ed;border:1px solid #f5c18a;color:#7c2d12}
+.dost{display:grid;gap:14px}
+.dostP{display:flex;align-items:center;gap:20px;padding:16px 20px}
+.dostP .foto,.dostP>.ico{width:92px;height:92px;flex:none;border-radius:14px;object-fit:contain;background:#fff}
+.dostP>.ico{display:grid;place-items:center;background:var(--kb);color:var(--k)} .dostP>.ico svg{width:46px;height:46px}
+.dostO{flex:1;min-width:0;display:grid;gap:6px;font-size:18px} .dostO>b{font-size:22px;line-height:1.25}
+.dostB{display:flex;gap:12px;flex:none} .dostB .btn{min-height:72px;font-size:20px} .dostB .btn.p{min-width:220px;justify-content:center}
+@media (max-width:1000px){.dostP{flex-wrap:wrap}.dostB{width:100%}.dostB .btn{flex:1;justify-content:center}}
 .zamOk{background:#ecfdf3;border-color:#abefc6;color:#05603a}
 .zamInfo svg.i,.zamOk svg.i{width:30px;height:30px;flex:none;margin-top:2px}
 .zamInfo .mute,.zamOk .mute{font-size:17px;margin-top:4px}
@@ -511,7 +518,9 @@ function applyRuch(m) {
   switch (m.typ) {
     case 'WYDANIE': p.stan = Math.max(0, st - il); break;
     case 'ZWROT': p.stan = st + il; break;
-    case 'PRZYJECIE': p.stan = st + il; p.w_drodze = Math.max(0, wd - il); break;
+    case 'PRZYJECIE': { // zamówienie zamyka się w całości, tak samo liczy arkusz
+      const z = m.zgloszenie_id && (D.zgloszenia || []).find(x => x.id === m.zgloszenie_id);
+      p.stan = st + il; p.w_drodze = Math.max(0, wd - (z ? num(z.ilosc) : il)); break; }
     case 'INWENTARYZACJA': p.stan = il; ilo = il - st; break;
     case 'ZAMOWIONE': p.w_drodze = wd + il; break;
     case 'ANULUJ_W_DRODZE': p.w_drodze = 0; break;
@@ -708,6 +717,7 @@ function skan(kod) {
   if (p) {
     if (!S.osoba) { toast('Najpierw zeskanuj identyfikator pracownika', true); return; }
     if ($('#modal').classList.contains('on')) closeModal(null);
+    if (S.admin && (S.ekran === 'przyj' || S.ekran === 'admin' && S.tab === 'przyjecie')) { ACT.przyjmij(p.id); return; }
     S.poz = p.id; S.ilosc = 1; go('ile', S.ekran === 'ile' ? {replace:true} : undefined); return;
   }
   dzwiek('blad');
@@ -828,6 +838,7 @@ E.start = () => {
       <button class="tile main primary" data-a="goKat"><span class="ico">${ic('box')}</span><span>Pobranie materiału<small>${esc(S.osoba.imie)}</small></span></button>
       <button class="tile main zm" data-a="goZam"><span class="ico">${ic('cart')}</span><span>Zamów materiał<small>zgłoszenie do Zakupy-TPV</small></span></button>
       <button class="tile main" data-a="wyloguj"><span class="ico">${ic('logout')}</span><span>Wyloguj<small>zakończ sesję</small></span></button>
+      ${S.admin ? przyjTile('main') : ''}
       ${admTile}</div>`;
   } else {
     h += `<div class="scan"><span class="ico">${ic('barcode')}</span><div><div class="big">Zeskanuj identyfikator</div>
@@ -856,6 +867,11 @@ function katFoto(lista) {
   const f = [...new Set(lista.map(p => p.zdjecie).filter(Boolean))].slice(0, 3);
   return f.length ? `<span class="kfoto n${f.length}">${f.map(z => `<img src="${z}" alt="">`).join('')}</span>` : '';
 }
+// Przyjęcie towaru: tylko administrator (po haśle)
+const przyjTile = k => { const n = wDrodze().length, t = n ? n + ' w drodze' : 'dodaj dostawę do stanu';
+  return k === 'main' ? `<button class="tile main" data-a="goPrzyj"><span class="ico">${ic('truck')}</span><span>Przyjęcie towaru<small>${t}</small></span></button>`
+    : `<button class="tile pz kt" style="--k:#067647;--kb:#d1fadf" data-a="goPrzyj"><span class="top"><span class="ico">${ic('truck')}</span><span class="t">Przyjęcie towaru</span></span><span class="s">${t}</span></button>`; };
+E.przyj = () => S.admin ? ['Przyjęcie towaru', A.przyjecie()] : E.start();
 E.kat = () => {
   if (!S.osoba) return E.start();
   const od = Date.now() - 90 * 864e5, licz = {};
@@ -867,7 +883,7 @@ E.kat = () => {
   let h = '';
   if (zam) h += `<div class="banner" style="background:#fff7ed;border-color:#f5c18a;color:#9a3412">Tryb <b>zamawiania</b>: wybierz materiał i ilość – pójdzie zgłoszenie do Zakupy-TPV (stan się nie zmienia).</div>`;
   if (czeste.length) h += `<h3>Ostatnio pobierane</h3><div class="grid kg">${czeste.map(tileP).join('')}</div><h3>Kategorie</h3>`;
-  h += `<div class="grid kg">${zam ? '' : `<button class="tile pz kt zm" style="--k:#c2410c;--kb:#ffedd5" data-a="goZam"><span class="top"><span class="ico">${ic('cart')}</span><span class="t">Zamów materiał</span></span><span class="s">brakuje? zgłoś do Zakupy-TPV</span></button>`}${Object.keys(kats).sort((a, b) => a.localeCompare(b, 'pl')).map(k =>
+  h += `<div class="grid kg">${!zam && S.admin ? przyjTile('pz kt') : ''}${zam ? '' : `<button class="tile pz kt zm" style="--k:#c2410c;--kb:#ffedd5" data-a="goZam"><span class="top"><span class="ico">${ic('cart')}</span><span class="t">Zamów materiał</span></span><span class="s">brakuje? zgłoś do Zakupy-TPV</span></button>`}${Object.keys(kats).sort((a, b) => a.localeCompare(b, 'pl')).map(k =>
     { const r = rodzaj(null, k); return `<button class="tile pz kt" style="--k:${r.k};--kb:${r.kb}" data-a="kat" data-v="${esc(k)}"><span class="top"><span class="ico">${ic(r.ic)}</span><span class="t">${esc(k)}</span></span><span class="kbot"><span class="s">${kats[k]} pozycji</span>${katFoto(aktywne().filter(p => (p.kategoria || 'Inne') === k))}</span></button>`; }).join('')}
     <button class="tile pz kt" style="--k:#475467;--kb:#eef0f3" data-a="kat" data-v=""><span class="top"><span class="ico">${ic('list')}</span><span class="t">Wszystkie</span></span><span class="kbot"><span class="s">${aktywne().length} pozycji</span>${katFoto(Object.keys(kats).map(k => aktywne().find(p => (p.kategoria || 'Inne') === k && p.zdjecie)).filter(Boolean))}</span></button></div>`;
   if (!zam && aktywne().some(p => p.kod)) h = `<div class="banner" style="background:var(--info-bg);border-color:var(--info-bd);color:#194185">Możesz też zeskanować kod kreskowy z opakowania pozycji.</div>` + h;
@@ -1008,13 +1024,16 @@ E.zuz = () => {
 const zglKlasa = s => ({'Odebrane':'ok', 'Do odbioru':'nisko', 'Odrzucone':'brak', 'Zamówione':'drog', 'Zaakceptowane':'drog'}[s] || 'off');
 const zglOtwarte = () => (D.zgloszenia || []).filter(z => !['Odebrane', 'Odrzucone'].includes(z.status));
 const zglDoPrzyjecia = () => (D.zgloszenia || []).filter(z => ['Odebrane', 'Do odbioru'].includes(z.status) && !z.przyjete);
+// zamówienia, które mogą przyjechać: zaakceptowane przez kierownika i jeszcze nieprzyjęte na stan
+const wDrodze = () => (D.zgloszenia || []).filter(z => ['Zaakceptowane', 'Zamówione', 'Do odbioru', 'Odebrane'].includes(z.status) && !z.przyjete && poz(z.pozycja_id))
+  .sort((a, b) => ['Odebrane', 'Do odbioru', 'Zamówione', 'Zaakceptowane'].indexOf(a.status) - ['Odebrane', 'Do odbioru', 'Zamówione', 'Zaakceptowane'].indexOf(b.status));
 const zglPozycji = id => [...(D.zgloszenia || [])].reverse().find(z => String(z.pozycja_id) === String(id) && !z.przyjete && z.status !== 'Odrzucone');
 E.zgl = () => {
   const l = [...(D.zgloszenia || [])].filter(z => S.zglWszystkie || !z.przyjete && z.status !== 'Odrzucone').sort((a, b) => String(b.czas).localeCompare(String(a.czas)));
   return ['Zamówienia (Zakupy-TPV)', `<div class="chips"><button class="chip ${!S.zglWszystkie ? 'on' : ''}" data-a="zglFiltr" data-v="0">W toku</button>
     <button class="chip ${S.zglWszystkie ? 'on' : ''}" data-a="zglFiltr" data-v="1">Wszystkie</button>
     ${online() ? `<button class="chip right" data-a="zglOdswiez">${ic('undo')}Odśwież statusy</button>` : ''}</div>
-    ${zglDoPrzyjecia().length ? `<div class="banner">Odebrane w Zakupy-TPV, jeszcze nieprzyjęte na stan: <b>${zglDoPrzyjecia().length}</b>. Przyjmij w Administracja → Przyjęcie dostawy.</div>` : ''}
+    ${zglDoPrzyjecia().length ? `<div class="banner">Odebrane w Zakupy-TPV, jeszcze nieprzyjęte na stan: <b>${zglDoPrzyjecia().length}</b>. Przyjmuje je administrator: „Przyjęcie towaru”.</div>` : ''}
     <table><tr><th>Data</th><th>Pozycja</th><th class="n">Ilość</th><th>Zgłosił</th><th>Status Zakupy-TPV</th><th>Na stanie</th></tr>
     ${l.map(z => `<tr><td class="mute">${dt(z.czas)}</td><td><b>${esc(z.produkt)}</b>${z.powod ? `<div class="mute" style="font-size:15px">${esc(z.powod)}</div>` : ''}</td>
       <td class="n">${fmt(z.ilosc)} ${esc(JEDN[z.jednostka] || z.jednostka || '')}</td><td>${esc(z.pracownik || z.kto || '')}</td>
@@ -1024,7 +1043,7 @@ E.zgl = () => {
 };
 
 /* ---------- ADMIN ---------- */
-const TABS = {przyjecie:'Przyjęcie dostawy', inw:'Stany i minima', rozb:'Rozbieżności', test:'Tryb testowy', pozycje:'Pozycje', pracownicy:'Pracownicy', ranking:'Ranking zużycia', dane:'Import / eksport', ust:'Ustawienia'};
+const TABS = {przyjecie:'Przyjęcie towaru', inw:'Stany i minima', rozb:'Rozbieżności', test:'Tryb testowy', pozycje:'Pozycje', pracownicy:'Pracownicy', ranking:'Ranking zużycia', dane:'Import / eksport', ust:'Ustawienia'};
 E.admin = () => {
   if (!S.admin) return E.start();
   const t = S.tab;
@@ -1081,16 +1100,35 @@ A.ranking = () => {
     </div><p class="mute">Pełne tabele i eksport do Excela: ekran „Zużycie” na stronie startowej.</p>`;
 };
 A.przyjecie = () => {
-  const odb = zglDoPrzyjecia();
-  const drog = aktywne().filter(p => num(p.w_drodze) > 0);
-  const zglH = odb.length ? `<h3 style="margin-top:0">Odebrane w Zakupy-TPV – do przyjęcia na stan</h3><div class="grid">${odb.map(z => `<button class="tile brak" data-a="przyjmijZgl" data-v="${esc(z.id)}">
-    <span class="t">${esc(z.produkt)}</span><span class="s"><span class="pill ${zglKlasa(z.status)}">${esc(z.status)}</span> ${fmt(z.ilosc)} ${esc(JEDN[z.jednostka] || z.jednostka || '')}</span></button>`).join('')}</div>` : '';
-  const l = aktywne().filter(wKat).sort((a, b) => String(a.nazwa).localeCompare(String(b.nazwa), 'pl'));
-  return zglH + `${drog.length ? `<h3${odb.length ? '' : ' style="margin-top:0"'}>Oczekiwane dostawy</h3><div class="grid">${drog.map(p => `<button class="tile" data-a="przyjmij" data-v="${esc(p.id)}">
-    <span class="t">${esc(p.nazwa)}</span><span class="s"><span class="pill drog">w drodze ${fmt(p.w_drodze)} ${esc(jedn(p))}</span></span></button>`).join('')}</div>` : ''}
-    <h3>Wszystkie pozycje</h3>${katChips()}<div class="grid">${l.map(p => `<button class="tile" data-a="przyjmij" data-v="${esc(p.id)}">
+  const l = wDrodze(), czeka = (D.zgloszenia || []).filter(z => (z.status || 'Oczekujące') === 'Oczekujące' && !z.przyjete).length;
+  const inne = aktywne().filter(wKat).sort((a, b) => String(a.nazwa).localeCompare(String(b.nazwa), 'pl'));
+  return `<h3 style="margin-top:0">Co jedzie</h3>${l.length ? `<div class="dost">${l.map(z => { const p = poz(z.pozycja_id), j = esc(jedn(p)), r = rodzaj(p);
+    return `<div class="card dostP">${p.zdjecie ? `<img class="foto" src="${esc(p.zdjecie)}" alt="">` : `<span class="ico" style="--k:${r.k};--kb:${r.kb}">${ic(r.ic)}</span>`}
+      <div class="dostO"><b>${esc(p.nazwa)}</b><span>Zamówione <b>${fmt(z.ilosc)} ${j}</b> · na stanie ${fmt(p.stan)}</span>
+        <span class="mute"><span class="pill ${zglKlasa(z.status)}">${esc(z.status)}</span> ${esc(z.pracownik || z.kto || '')}${z.czas ? ' · ' + new Date(z.czas).toLocaleDateString('pl-PL') : ''}</span></div>
+      <div class="dostB"><button class="btn p" data-a="przyjechalo" data-v="${esc(z.id)}">${ic('check')}Przyjechało ${fmt(z.ilosc)}</button>
+        <button class="btn" data-a="przyjmijZgl" data-v="${esc(z.id)}">Inna ilość</button></div></div>`; }).join('')}</div>`
+    : `<div class="card mute" style="font-size:20px">Nic nie jest w drodze.</div>`}
+    ${czeka ? `<p class="mute">Na akceptację kierownika ${czeka === 1 ? 'czeka jeszcze 1 zamówienie' : `czekają jeszcze zamówienia: ${czeka}`}. Pojawią się tutaj po akceptacji.</p>` : ''}
+    <h3>Inna dostawa</h3><p class="mute" style="margin-top:0">Wybierz produkt z listy albo zeskanuj jego kod i wpisz, ile przyjechało.</p>${katChips()}<div class="grid">${inne.map(p => `<button class="tile" data-a="przyjmij" data-v="${esc(p.id)}">
     <span class="t">${esc(p.nazwa)}</span><span class="s">stan ${fmt(p.stan)} ${esc(jedn(p))}</span></button>`).join('')}</div>`;
 };
+// Dopisuje dostawę do stanu. z = zamówienie, którego dotyczy (zamyka się też na stronie Zakupy-TPV)
+async function przyjmijTowar(p, q, z) {
+  if (!S.admin) { toast('Towar przyjmuje administrator', true); return; }
+  q = num(q); if (!p || q <= 0) return;
+  const j = esc(jedn(p)), st = num(p.stan), zam = z ? num(z.ilosc) : 0, czeka = !z && zglPozycji(p.id);
+  const uw = z && q < zam ? `Zamówione było ${fmt(zam)}. Zamówienie zostanie zamknięte, brakujące ${fmt(zam - q)} ${j} trzeba zamówić ponownie.`
+    : z && q > zam ? `Zamówione było ${fmt(zam)}, przyjmujesz o ${fmt(q - zam)} ${j} więcej.`
+    : czeka ? 'Ten produkt ma zamówienie, którego kierownik jeszcze nie zaakceptował. Ono zostanie otwarte.' : '';
+  if (!(await ask(`Dodać do stanu <b>${fmt(q)} ${j}</b> – ${esc(p.nazwa)}?<div style="font-size:24px;margin-top:14px">Stan: ${fmt(st)} → <b>${fmt(st + q)} ${j}</b></div>${uw ? `<div class="mute" style="font-size:18px;margin-top:10px">${uw}</div>` : ''}`, 'Dodaj do stanu'))) return;
+  // w czasie pytania synchronizacja mogła przynieść, że dostawa jest już przyjęta (np. na stronie)
+  const z2 = z && (D.zgloszenia || []).find(x => x.id === z.id), p2 = poz(p.id);
+  if (!S.admin || !p2) return;
+  if (z && (!z2 || z2.przyjete || z2.status === 'Odrzucone')) { toast('To zamówienie jest już przyjęte albo anulowane', true); render(); return; }
+  ruchy([Object.assign({typ:'PRZYJECIE', pozycja_id:p.id, ilosc:q, uwagi:z ? 'dostawa z Zakupy-TPV' : 'dostawa'}, z ? {zgloszenie_id:z.id} : {})]);
+  dzwiek('ok'); toast(`Dodano ${fmt(q)} ${jedn(p)} – ${p.nazwa}. Na stanie: ${fmt(p2.stan)}`); render();
+}
 A.inw = () => {
   const l = aktywne().filter(wKat).sort((a, b) => String(a.nazwa).localeCompare(String(b.nazwa), 'pl'));
   S.inwMM = S.inwMM || {};
@@ -1347,11 +1385,12 @@ const ACT = {
   admKat: v => { S.admKat = v; render(); },
   pad: v => { if (v === 'C') padVal = ''; else if (v === '<') padVal = padVal.slice(0, -1); else if (padVal.length < 20) padVal += v; padShow(); },
   padok: () => closeModal(padVal),
-  przyjmij: async v => {
-    const p = poz(v); const q = await numpad(`Przyjęcie: ${p.nazwa} (${jedn(p)})`, {start:num(p.w_drodze) || ''});
-    if (q == null || !num(q)) return;
-    ruchy([{typ:'PRZYJECIE', pozycja_id:p.id, ilosc:num(q), uwagi:'dostawa'}]);
-    toast(`Przyjęto ${fmt(num(q))} ${jedn(p)} – ${p.nazwa}`); render();
+  goPrzyj: async () => { if (await wymagajAdmin()) go('przyj'); },
+  przyjechalo: async v => { const z = wDrodze().find(x => x.id === v); if (z) await przyjmijTowar(poz(z.pozycja_id), z.ilosc, z); },
+  przyjmij: async v => { // produkt z listy: jeśli jest w drodze, dostawa zamyka to zamówienie
+    const p = poz(v); if (!p) return; const z = wDrodze().find(x => String(x.pozycja_id) === String(p.id));
+    const q = await numpad(`Ile przyjechało: ${p.nazwa} (${jedn(p)})`, {start:z ? num(z.ilosc) : ''});
+    if (q != null && num(q)) await przyjmijTowar(p, q, z);
   },
   inwClear: () => { S.inw = {}; S.inwMM = {}; render(); },
   inwSave: async () => {
@@ -1365,12 +1404,9 @@ const ACT = {
     S.inw = {}; S.inwMM = {}; toast('Zapisano'); render();
   },
   przyjmijZgl: async v => {
-    const z = (D.zgloszenia || []).find(x => x.id === v); if (!z) return; const p = poz(z.pozycja_id);
-    if (!p) { toast('Pozycja nie istnieje w magazynku', true); return; }
-    const q = await numpad(`Przyjęcie: ${p.nazwa} (${jedn(p)})`, {start:num(z.ilosc)});
-    if (q == null || !num(q)) return;
-    ruchy([{typ:'PRZYJECIE', pozycja_id:p.id, ilosc:num(q), uwagi:'dostawa z Zakupy-TPV', zgloszenie_id:z.id}]);
-    toast(`Przyjęto ${fmt(num(q))} ${jedn(p)} – ${p.nazwa}`); render();
+    const z = wDrodze().find(x => x.id === v), p = z && poz(z.pozycja_id); if (!p) return;
+    const q = await numpad(`Ile przyjechało: ${p.nazwa} (${jedn(p)})`);
+    if (q != null && num(q)) await przyjmijTowar(p, q, z);
   },
   zglOdswiez: async () => {
     if (!online()) return; toast('Sprawdzam statusy w Zakupy-TPV…');
