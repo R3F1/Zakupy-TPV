@@ -1096,7 +1096,7 @@
         }
 
     </style>
-    <link rel="stylesheet" href="v3.css?v=3.3.1">
+    <link rel="stylesheet" href="v3.css?v=3.3.2">
 </head>
 <body>
 
@@ -1510,7 +1510,7 @@
                     <div class="filters-row">
                         <div class="search-wrap">
                             <i class="bi bi-search"></i>
-                            <input type="search" id="searchInput" name="filtr-zamowien" class="form-control" placeholder="Szukaj produktu, zgłaszającego, numeru lub uwagi..." autocomplete="off" autocapitalize="off" spellcheck="false">
+                            <input type="search" id="searchInput" name="filtr-zamowien" class="form-control" placeholder="Szukaj produktu, zgłaszającego, numeru lub uwagi..." autocomplete="off" autocapitalize="off" spellcheck="false" readonly data-lpignore="true" data-1p-ignore data-form-type="other">
                         </div>
                         <select id="zoneFilter" class="form-select" aria-label="Filtr strefy">
                             <option value="">Wszystkie strefy</option>
@@ -1904,6 +1904,7 @@
     function setupInterface(role, login) {
         currentRole = role;
         currentUser = login;
+        zerujFiltry(); // po zalogowaniu zawsze pełna lista, bez filtra z poprzedniej sesji
 
         document.getElementById('view-login').classList.add('d-none-important');
         document.getElementById('appShell').classList.remove('d-none-important');
@@ -2482,9 +2483,24 @@
     }
 
     function bindFilters() {
-        document.getElementById('searchInput').addEventListener('input', function(e) {
-            // Autouzupełnianie przeglądarki (zapisany login) nie jest wpisywaniem – czyścimy pole.
-            if (!e.isTrusted || (e.inputType === undefined && document.activeElement !== this)) {
+        const szukaj = document.getElementById('searchInput');
+        // Menedżer haseł (Chrome, Edge) wpisywał tu zapisany login, np. "kierownik", i lista robiła się pusta.
+        // Pole jest tylko do odczytu, dopóki ktoś go nie kliknie, a tekst wstawiony nie z klawiatury jest odrzucany.
+        const odblokuj = () => { szukaj.readOnly = false; };
+        szukaj.addEventListener('pointerdown', odblokuj);
+        szukaj.addEventListener('keydown', odblokuj);
+        szukaj.addEventListener('focus', () => setTimeout(odblokuj, 150));
+        szukaj.addEventListener('blur', () => { szukaj.readOnly = true; });
+        const autouzup = el => { try { return el.matches(':autofill'); } catch (_) { try { return el.matches(':-webkit-autofill'); } catch (__) { return false; } } };
+        const pilnujSzukania = () => {
+            if (autouzup(szukaj)) { activeFilters.search = ''; szukaj.value = ''; renderOrders(); return; }
+            if (szukaj.value.trim() !== (activeFilters.search || '')) szukaj.value = activeFilters.search || '';
+        };
+        [300, 1000, 2500, 5000].forEach(t => setTimeout(pilnujSzukania, t));
+        window.addEventListener('pageshow', () => setTimeout(pilnujSzukania, 300));
+        szukaj.addEventListener('input', function(e) {
+            const zKlawiatury = e.isTrusted && typeof e.inputType === 'string' && e.inputType !== 'insertReplacementText';
+            if (autouzup(this) || (!zKlawiatury && this.value !== '')) {
                 this.value = activeFilters.search || '';
                 return;
             }
@@ -4307,6 +4323,6 @@ ${buildGeminiDataContext()}`;
     }
 
 </script>
-<script src="v3.js?v=3.3.1"></script>
+<script src="v3.js?v=3.3.2"></script>
 </body>
 </html>
