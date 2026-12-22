@@ -297,9 +297,13 @@ async function asDane() {
     if (!MAG || Date.now() - magCzas > 120000) wczytajMagazyn(!MAG).catch(() => {});
     if (asWidziOsoby()) wczytajZuzycie().catch(() => {});
     const gotowe = () => MAG && !wczytajMagazyn.trwa && (!asWidziOsoby() || (ZUZ.dane && !ZUZ.trwa) || ZUZ.blad);
-    for (let t = 0; t < 40 && !gotowe(); t++) await new Promise(r => setTimeout(r, 200));
+    if (gotowe()) return;
+    // pierwsze wczytanie kiosku (ze zdjęciami) bywa wolne: pokaż „pisze…” i poczekaj do 25 s
+    const pisze = addAiTyping(); setAiBusy(true);
+    for (let t = 0; t < 125 && !gotowe(); t++) await new Promise(r => setTimeout(r, 200));
+    pisze?.remove(); setAiBusy(false);
 }
-sendAiMessage = async function (wymuszony = '') { if (aiActiveMode !== 'web' && !aiBusy) await asDane(); return asStareWyslij(wymuszony); };
+sendAiMessage = async function (wymuszony = '') { if (aiActiveMode !== 'web' && !aiBusy && String(wymuszony || el('aiInput')?.value || '').trim()) await asDane(); return asStareWyslij(wymuszony); };
 
 buildAiWelcomeHtml = function () {
     if (aiActiveMode === 'web') return `Opisz produkt, którego szukasz, najlepiej z <strong>parametrami, ilością i krajem zakupu</strong>. Pokażę oferty z linkami.`;
