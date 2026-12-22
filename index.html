@@ -1096,7 +1096,7 @@
         }
 
     </style>
-    <link rel="stylesheet" href="v3.css?v=3.4">
+    <link rel="stylesheet" href="v3.css?v=3.5">
 </head>
 <body>
 
@@ -1646,10 +1646,13 @@
         </div>
 
         <div id="aiQuickInternal" class="ai-quick-actions">
-            <button class="ai-chip" onclick="runAiQuickAction('attention')"><i class="bi bi-exclamation-circle me-1"></i>Co wymaga uwagi?</button>
-            <button class="ai-chip" onclick="runAiQuickAction('search')"><i class="bi bi-search me-1"></i>Znajdź w historii</button>
+            <button class="ai-chip" onclick="runAiQuickAction('attention')"><i class="bi bi-sunrise me-1"></i>Odprawa</button>
+            <button class="ai-chip" onclick="runAiQuickAction('order')"><i class="bi bi-box-seam me-1"></i>Co zamówić?</button>
+            <button class="ai-chip" onclick="runAiQuickAction('spend')"><i class="bi bi-cash-stack me-1"></i>Ile wydaliśmy?</button>
+            <button class="ai-chip tylko-kier d-none-important" onclick="runAiQuickAction('who')"><i class="bi bi-people me-1"></i>Kto ile bierze?</button>
+            <button class="ai-chip" onclick="runAiQuickAction('mail')"><i class="bi bi-envelope me-1"></i>Szkic maila</button>
+            <button class="ai-chip" onclick="runAiQuickAction('search')"><i class="bi bi-search me-1"></i>Historia</button>
             <button class="ai-chip" onclick="runAiQuickAction('urgent')"><i class="bi bi-fire me-1"></i>Pilne</button>
-            <button class="ai-chip" onclick="runAiQuickAction('oldest')"><i class="bi bi-clock-history me-1"></i>Najstarsze</button>
         </div>
         <div id="aiQuickWeb" class="ai-quick-actions d-none-important">
             <button class="ai-chip" onclick="runAiWebQuickAction('current')"><i class="bi bi-pencil-square me-1"></i>Wpisany produkt</button>
@@ -1662,7 +1665,7 @@
 
         <div class="ai-composer">
             <div class="ai-composer-row">
-                <textarea id="aiInput" class="form-control ai-input" rows="1" placeholder="Np. znajdź ostatnio zamawiane rękawiczki..." onkeydown="handleAiInputKeydown(event)" oninput="resizeAiInput(this)"></textarea>
+                <textarea id="aiInput" class="form-control ai-input" rows="1" placeholder="Np. co trzeba zamówić? ile mamy rękawiczek L?" onkeydown="handleAiInputKeydown(event)" oninput="resizeAiInput(this)"></textarea>
                 <button id="aiSendBtn" class="ai-send-btn" onclick="sendAiMessage()" aria-label="Wyślij"><i class="bi bi-send-fill"></i></button>
             </div>
             <div class="ai-composer-note">AI może się pomylić — decyzje zakupowe zawsze potwierdza pracownik.</div>
@@ -3174,7 +3177,7 @@
         } else {
             text.textContent = geminiReady
                 ? `Gemini AI aktywne (${config.model}) — swobodna rozmowa trafia do Gemini, a szybkie akcje są liczone lokalnie.`
-                : 'Tryb lokalny — wyszukiwanie historii i podsumowania działają bez wysyłania danych.';
+                : 'Tryb lokalny — zamówienia, magazynek i wydatki liczę w przeglądarce, bez wysyłania danych.';
         }
         if (online) online.style.background = (geminiReady || webReady) ? '#20c777' : '#f2a71b';
     }
@@ -3191,7 +3194,7 @@
         const note = document.querySelector('.ai-composer-note');
         if (input) input.placeholder = aiActiveMode === 'web'
             ? 'Np. rękawiczki nitrylowe ESD rozmiar L, dostawa do Polski...'
-            : 'Np. znajdź ostatnio zamawiane rękawiczki...';
+            : 'Np. co trzeba zamówić? ile mamy rękawiczek L?';
         if (subtitle) subtitle.textContent = aiActiveMode === 'web' ? 'Wyszukiwarka ofert i produktów' : 'Asystent zakupów technicznych';
         if (note) note.textContent = aiActiveMode === 'web'
             ? 'Sprawdź cenę, dostępność i zgodność produktu bezpośrednio w sklepie.'
@@ -4109,7 +4112,13 @@
             recent.push({ role: 'user', parts: [{ text: userText }] });
         }
 
-        const systemPrompt = `Jesteś TPV Info AI, wewnętrznym asystentem zakupów technicznych. Prowadzisz naturalną rozmowę po polsku i odpowiadasz konkretnie na ostatnie pytanie użytkownika.
+        const systemPrompt = `Jesteś TPV Info AI, wewnętrznym asystentem zakupów technicznych i magazynku (kiosku). Prowadzisz naturalną rozmowę po polsku, prosto i krótko, i pomagasz ogarniać sprawy: co zamówić, co czeka, ile wydaliśmy, kto ile pobiera, jak dobić PR do 500 zł.
+
+CO MOŻESZ, A CZEGO NIE:
+- Masz dane zamówień, magazynku (stany, minimum, zużycie, na ile starczy), PR-ek i — tylko gdy są w danych — zużycia osób. Liczysz i podpowiadasz na ich podstawie.
+- Nie masz możliwości niczego wysłać, zatwierdzić, odrzucić ani zamówić. Nigdy nie pisz, że coś wysłałeś lub zatwierdziłeś. Możesz przygotować szkic maila albo listę do zamówienia jako tekst; człowiek sam ją wyśle.
+- Szkic maila pisz w gotowej formie: „Temat: …”, potem treść po polsku, bez wymyślonych adresów e-mail.
+- Jeśli danych osób nie ma (pole osobyKiosk mówi o braku dostępu), odmów krótko i nie zgaduj nazwisk.
 
 ZASADY ODPOWIEDZI:
 - Odpowiedź musi być kompletna: kończ każde zdanie i każdą rozpoczętą listę. Nigdy nie urywaj tekstu w połowie słowa lub zdania.
@@ -4339,6 +4348,7 @@ ${buildGeminiDataContext()}`;
     }
 
 </script>
-<script src="v3.js?v=3.4"></script>
+<script src="v3.js?v=3.5"></script>
+<script src="asystent.js?v=3.5"></script>
 </body>
 </html>
