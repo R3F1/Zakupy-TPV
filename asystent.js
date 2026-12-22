@@ -49,6 +49,7 @@ function asMiesiac(q) {
 function asStarczyTekst(p) {
     const s = starczy(p);
     if (!(s.dzien > 0)) return 'nie schodzi';
+    if (s.dni > 365) return 'starczy na ponad rok';
     return s.dni < 1 ? 'już brak' : `starczy na ok. ${Math.round(s.dni)} ${asOdmiana(Math.round(s.dni), 'dzień', 'dni', 'dni')}`;
 }
 
@@ -292,11 +293,11 @@ answerLocalAssistant = function (pytanie, fallback = false) {
 shouldUseLocalAssistantFirst = function (pytanie, wymuszone = false) { return wymuszone || Boolean(asIntencja(pytanie)) || asStaryLokalny(pytanie, wymuszone); };
 
 async function asDane() {
-    const z = [];
-    if (!MAG || Date.now() - magCzas > 120000) z.push(wczytajMagazyn(!MAG));
-    if (asWidziOsoby()) z.push(wczytajZuzycie());
-    if (!z.length) return;
-    await Promise.race([Promise.all(z), new Promise(r => setTimeout(r, 8000))]).catch(() => {});
+    // świeżo otwarta strona: kiosk i zamówienia mogą się jeszcze wczytywać, poczekaj do 8 s
+    if (!MAG || Date.now() - magCzas > 120000) wczytajMagazyn(!MAG).catch(() => {});
+    if (asWidziOsoby()) wczytajZuzycie().catch(() => {});
+    const gotowe = () => MAG && !wczytajMagazyn.trwa && (!asWidziOsoby() || (ZUZ.dane && !ZUZ.trwa) || ZUZ.blad);
+    for (let t = 0; t < 40 && !gotowe(); t++) await new Promise(r => setTimeout(r, 200));
 }
 sendAiMessage = async function (wymuszony = '') { if (aiActiveMode !== 'web' && !aiBusy) await asDane(); return asStareWyslij(wymuszony); };
 
