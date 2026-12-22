@@ -241,3 +241,8 @@ body.widok-tablica .table-shell, body.widok-tablica #ordersCards { display:none 
 .zuz-os-r { display:grid; grid-template-columns:34px minmax(0,1fr) auto 90px; align-items:center; gap:10px; font-size:13px; }
 .zuz-os-r .foto { width:34px; height:34px; font-size:15px; } .zuz-os-r > span:nth-child(3) { color:var(--tpv-muted); white-space:nowrap; } .zuz-os-r b { text-align:right; }
 @media (max-width:700px) { .zuz-os-g { grid-template-columns:34px minmax(0,1fr) auto; } .zuz-os-g .zuz-nr, .zuz-os-g .zuz-zm, .zuz-strz { display:none; } .zuz-av { width:34px; height:34px; } .zuz-os-n b { white-space:normal; line-height:1.25; } .zuz-os-p { padding-left:14px; } .zuz-os-r { grid-template-columns:30px minmax(0,1fr) 80px; } .zuz-os-r > span:nth-child(3) { display:none; } }
+
+/* asystent 2.0: szkic maila */
+.as-szkic { margin-top:8px; border:1px solid var(--tpv-border); border-radius:10px; background:var(--tpv-surface-soft, rgba(127,127,127,.06)); padding:9px 10px; font-size:11px; line-height:1.5; }
+.as-szkic-t { font-weight:700; margin-bottom:6px; }
+.as-szkic-b { white-space:pre-wrap; max-height:220px; overflow:auto; }
