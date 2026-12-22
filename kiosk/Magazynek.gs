@@ -558,6 +558,11 @@ function strona(b) {
   const u = ktoToken(b.token);
   if (!u) return { ok: false, sesja: false, blad: 'Sesja wygasła. Zaloguj się ponownie.' };
   if (b.akcja === 'strona_lista') return Object.assign({ ok: true }, daneStrony(b.bez_zdjec));
+  if (b.akcja === 'strona_zuzycie') {
+    if (u.rola !== 'kierownik' && u.rola !== 'lukasz') return { ok: false, blad: 'Zużycie widzi kierownik i konto zakupów.' };
+    const z = zuzycieMiesiace();
+    return { ok: true, zuzycie: z.poz, osoby: z.osoby, czas: new Date().toISOString() };
+  }
   const mozeZamawiac = u.rola === 'lider' || u.rola === 'lukasz';
   const lock = LockService.getScriptLock();
   try { lock.waitLock(28000); } catch (x) { return { ok: false, blad: 'Arkusz jest zajęty. Spróbuj za chwilę.' }; }
@@ -625,6 +630,31 @@ function daneStrony(bezZdjec) {
     }),
     pr: stanPr(), historia: hist, czas: new Date().toISOString()
   };
+}
+
+/**
+ * Zużycie z kiosku miesiąc po miesiącu (13 miesięcy): poz = { 'RRRR-MM': { pozycja_id: [ilość, pobrań] } },
+ * osoby = { 'RRRR-MM': { pracownik: { pozycja_id: [ilość, pobrań] } } }. Tylko dla kierownika i konta zakupów.
+ * Cofnięte pobranie odejmuje ilość i pobranie, zwrot tylko ilość.
+ */
+function zuzycieMiesiace() {
+  const t = new Date(), od = new Date(t.getFullYear(), t.getMonth() - 12, 1).getTime(), out = {}, os = {}, tz = Session.getScriptTimeZone();
+  lista('Ruchy').forEach(function (m) {
+    if (m.typ !== 'WYDANIE' && m.typ !== 'ZWROT') return;
+    const d = new Date(m.data), il = Number(m.ilosc) || 0;
+    if (!(d.getTime() >= od) || !il) return;
+    const k = Utilities.formatDate(d, tz, 'yyyy-MM'), id = String(m.pozycja_id), kto = String(m.pracownik || '').trim() || '(bez nazwiska)';
+    const o = (os[k] = os[k] || {}), op = (o[kto] = o[kto] || {});
+    [(out[k] = out[k] || {}), op].forEach(function (g) {
+      const x = g[id] = g[id] || [0, 0];
+      if (m.typ === 'WYDANIE') { x[0] += il; x[1] += 1; }
+      else { x[0] -= il; if (/cofnięte/.test(String(m.uwagi || ''))) x[1] -= 1; }
+    });
+  });
+  const dodatnie = function (g) { Object.keys(g).forEach(function (id) { g[id][0] = Math.max(0, g[id][0]); g[id][1] = Math.max(0, g[id][1]); }); };
+  Object.keys(out).forEach(function (k) { dodatnie(out[k]); });
+  Object.keys(os).forEach(function (k) { Object.keys(os[k]).forEach(function (kto) { dodatnie(os[k][kto]); }); });
+  return { poz: out, osoby: os };
 }
 
 function zglZakupy(id) {

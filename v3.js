@@ -47,6 +47,8 @@ function v3Start() {
     el('quickNaglowek').textContent = zam ? 'Szybkie zamówienie' : 'Stan magazynu';
     el('quickUklad').classList.toggle('bez-koszyka', !zam);
     document.querySelectorAll('.tylko-zakupy').forEach(x => x.classList.toggle('d-none-important', currentRole !== 'lukasz'));
+    document.querySelectorAll('.tylko-kier').forEach(x => x.classList.toggle('d-none-important', !['kierownik', 'lukasz'].includes(currentRole)));
+    ZUZ.dane = null;
     document.querySelectorAll('.tylko-zam').forEach(x => x.classList.toggle('d-none-important', !zam));
     el('koszStrefa').value = strefaKonta() || localStorage.getItem('koszykStrefa') || 'LCDR';
     ustawWidok(localStorage.getItem('widokZam') || 'tablica');
@@ -403,6 +405,129 @@ function rysujKoszty() {
         <div class="surface-card" style="grid-column:1/-1"><h3>Na co idzie najwięcej</h3>${wiersze(lista(r => String(r.produkt || '-').trim()).slice(0, 10))}</div></div>`;
 }
 
+/* ---------- zużycie z kiosku (kierownik, zakupy) ---------- */
+const ZUZ = { dane: null, osoby: {}, osoba: '', czas: 0, trwa: false, blad: '' };
+const kluczMies = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+const nazwaMies = k => { const [r, m] = k.split('-').map(Number); return new Date(r, m - 1, 1).toLocaleDateString('pl-PL', { month: 'long', year: 'numeric' }); };
+const poprzMies = k => { const [r, m] = k.split('-').map(Number); return kluczMies(new Date(r, m - 2, 1)); };
+const zlote = v => formatPrice(Math.round(v * 100) / 100);
+
+async function wczytajZuzycie(wymus = false) {
+    if (ZUZ.trwa || (!wymus && ZUZ.dane && Date.now() - ZUZ.czas < 120000)) return;
+    ZUZ.trwa = true;
+    try {
+        if (!MAG) await wczytajMagazyn(true);
+        const j = await magApi({ akcja: 'strona_zuzycie' });
+        ZUZ.dane = j.zuzycie || {}; ZUZ.osoby = j.osoby || {}; ZUZ.czas = Date.now(); ZUZ.blad = '';
+    } catch (e) { ZUZ.blad = e.odSerwera ? e.message : 'Brak połączenia z kioskiem. Spróbuj za chwilę.'; }
+    finally { ZUZ.trwa = false; }
+    if (currentView === 'zuzycie') rysujZuzycie();
+}
+
+/* Liczby za miesiąc. Ceny w USD/EUR przeliczone tak jak w kiosku (domyślny kurs kiosku). */
+const KURS_ZUZ = { PLN: 1, USD: 4.0, EUR: 4.3 };
+function liczMiesiac(k, kto = null) {
+    const m = (kto === null ? (ZUZ.dane || {})[k] : ((ZUZ.osoby || {})[k] || {})[kto]) || {}, poz = new Map((MAG ? MAG.pozycje : []).map(p => [String(p.id), p]));
+    const l = Object.keys(m).map(id => { const p = poz.get(id), [il, pob] = m[id];
+        return { id, p, nazwa: p ? p.nazwa : 'Usunięta pozycja', jedn: p ? p.jednostka || 'szt.' : '', il, pob, zl: p ? liczba(p.cena) * (KURS_ZUZ[p.waluta || 'PLN'] || 0) * il : 0, bezCeny: !p || !liczba(p.cena) || !KURS_ZUZ[p.waluta || 'PLN'] }; })
+        .filter(x => x.il > 0 || x.pob > 0);
+    return { l, zl: l.reduce((t, x) => t + x.zl, 0), pob: l.reduce((t, x) => t + x.pob, 0), bezCeny: l.filter(x => x.bezCeny && x.il > 0).length };
+}
+
+function zmianaHtml(teraz, przed, odwrotnie = false) {
+    if (!przed && !teraz) return '<span class="zuz-zm">bez zmian</span>';
+    if (!przed) return '<span class="zuz-zm nowe">nowe</span>';
+    const pr = Math.round((teraz - przed) / przed * 100), wiecej = pr > 0;
+    if (!pr) return '<span class="zuz-zm">bez zmian</span>';
+    return `<span class="zuz-zm ${wiecej !== odwrotnie ? 'gora' : 'dol'}"><i class="bi bi-arrow-${wiecej ? 'up' : 'down'}-right"></i>${wiecej ? '+' : ''}${pr}%</span>`;
+}
+
+/* Ranking osób za miesiąc: pobrania, koszt, zmiana do poprzedniego. */
+function osobyMiesiac(k) {
+    const pop = poprzMies(k), przed = new Map(Object.keys((ZUZ.osoby || {})[pop] || {}).map(o => [o, liczMiesiac(pop, o)]));
+    return Object.keys((ZUZ.osoby || {})[k] || {}).map(o => ({ o, ...liczMiesiac(k, o), przed: przed.get(o) }))
+        .filter(x => x.pob > 0 || x.zl > 0).sort((a, b) => b.zl - a.zl || b.pob - a.pob);
+}
+const inicjaly = t => String(t || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0].toUpperCase()).join('');
+
+function osobyHtml(k, brakPorown) {
+    const l = osobyMiesiac(k), mx = Math.max(1, ...l.map(x => x.zl));
+    if (!l.length) return '<p class="text-muted mb-0">W tym miesiącu nikt nic nie pobrał z kiosku.</p>';
+    return `<div class="zuz-osoby">${l.map((x, i) => { const otw = ZUZ.osoba === x.o, prod = [...x.l].sort((a, b) => b.zl - a.zl || b.il - a.il);
+        return `<div class="zuz-os ${otw ? 'otw' : ''}"><button type="button" class="zuz-os-g" data-zuz-osoba="${escapeHtml(x.o)}" aria-expanded="${otw}">
+            <span class="zuz-nr">${i + 1}</span><span class="zuz-av">${escapeHtml(inicjaly(x.o))}</span>
+            <span class="zuz-os-n"><b>${escapeHtml(x.o)}</b><span class="zuz-bar"><span style="width:${(x.zl / mx * 100).toFixed(1)}%"></span></span></span>
+            <span class="zuz-os-l"><b>${zlote(x.zl)}</b><small>${x.pob} pobr. · ${x.l.length} produkt${x.l.length === 1 ? '' : x.l.length < 5 ? 'y' : 'ów'}</small></span>
+            ${brakPorown ? '<span class="zuz-zm">brak porównania</span>' : zmianaHtml(x.zl, x.przed ? x.przed.zl : 0)}<i class="bi bi-chevron-down zuz-strz"></i></button>
+          ${otw ? `<div class="zuz-os-p">${prod.map(y => `<div class="zuz-os-r">${fotoHtml(y.nazwa)}<span class="product-name">${escapeHtml(y.nazwa)}</span><span>${String(y.il).replace('.', ',')} ${escapeHtml(y.jedn)} · ${y.pob} pobr.</span><b>${y.bezCeny ? '–' : zlote(y.zl)}</b></div>`).join('')}</div>` : ''}</div>`; }).join('')}</div>`;
+}
+
+function starczy(p) {
+    const dzien = liczba(p.zuzycie30) / 30;
+    return { p, dzien, dni: dzien > 0 ? Math.max(0, liczba(p.stan)) / dzien : Infinity };
+}
+
+function rysujZuzycie() {
+    const box = el('zuzBox'), sel = el('zuzMiesiac');
+    if (!ZUZ.dane) { box.innerHTML = `<div class="surface-card p-4 ${ZUZ.blad ? 'text-danger' : 'text-muted'}">${escapeHtml(ZUZ.blad || 'Wczytuję dane z kiosku…')}</div>`; return; }
+    const teraz = kluczMies(new Date()), mies = [...new Set([teraz, ...Object.keys(ZUZ.dane)])].sort().reverse().slice(0, 13);
+    const wybrany = mies.includes(sel.value) ? sel.value : teraz;
+    sel.innerHTML = mies.map(k => `<option value="${k}" ${k === wybrany ? 'selected' : ''}>${nazwaMies(k)}${k === teraz ? ' (do dziś)' : ''}</option>`).join('');
+    const A = liczMiesiac(wybrany), B = liczMiesiac(poprzMies(wybrany)), przedWg = new Map(B.l.map(x => [x.id, x]));
+    const zm = (x, y) => B.l.length ? zmianaHtml(x, y) : '<span class="zuz-zm">brak porównania</span>';
+    const top = [...A.l].sort((a, b) => b.pob - a.pob || b.il - a.il)[0];
+    const ponizej = (MAG ? MAG.pozycje : []).filter(p => liczba(p.min) > 0 && liczba(p.stan) <= liczba(p.min));
+    const lista10 = [...A.l].sort((a, b) => b.zl - a.zl || b.il - a.il).slice(0, 10), mx = Math.max(1, ...lista10.map(x => x.zl || 0));
+    const st = (MAG ? MAG.pozycje : []).map(starczy).sort((a, b) => a.dni - b.dni);
+    const kolor = d => d < 14 ? 'zle' : d < 30 ? 'uwaga' : 'ok';
+    const ileDni = x => x.dni === Infinity ? 'nie schodzi' : x.dni < 1 ? 'mniej niż dzień' : Math.floor(x.dni) + (Math.floor(x.dni) === 1 ? ' dzień' : ' dni');
+    const dataKonca = x => x.dni === Infinity || x.dni > 365 ? '' : new Date(Date.now() + x.dni * 864e5).toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' });
+    const czyTeraz = wybrany === teraz;
+    box.innerHTML = `<div class="zuz-kpi anim">
+        <div class="surface-card"><span>Wydano z magazynku</span><b>${zlote(A.zl)}</b>${zm(A.zl, B.zl)}<small>${czyTeraz ? 'od początku miesiąca' : nazwaMies(wybrany)} · poprzednio ${zlote(B.zl)}</small></div>
+        <div class="surface-card" style="--i:1"><span>Pobrań</span><b>${A.pob}</b>${zm(A.pob, B.pob)}<small>poprzednio ${B.pob}</small></div>
+        <div class="surface-card" style="--i:2"><span>Najczęściej brane</span><b class="zuz-top">${top ? escapeHtml(top.nazwa) : '–'}</b><small>${top ? `${top.pob} pobr. · ${String(top.il).replace('.', ',')} ${escapeHtml(top.jedn)}` : 'brak pobrań w tym miesiącu'}</small></div>
+        <div class="surface-card ${ponizej.length ? 'zuz-alarm' : ''}" style="--i:3"><span>Poniżej minimum</span><b>${ponizej.length}</b><small>${ponizej.length ? escapeHtml(ponizej.slice(0, 3).map(p => p.nazwa).join(', ')) + (ponizej.length > 3 ? '…' : '') : 'wszystko powyżej minimum'} · stan na dziś</small></div>
+      </div>
+      <div class="zuz-siatka anim">
+        <div class="surface-card"><div class="zuz-h"><h3>Top 10 produktów</h3><span class="text-muted">${nazwaMies(wybrany)} · zmiana do ${nazwaMies(poprzMies(wybrany))}</span></div>
+          ${lista10.length ? `<table class="zuz-tab"><thead><tr><th>Produkt</th><th class="n">Ilość</th><th class="n">Koszt</th><th class="n">Zmiana</th></tr></thead><tbody>
+          ${lista10.map((x, i) => { const b = przedWg.get(x.id); return `<tr><td><div class="zuz-prod"><span class="zuz-nr">${i + 1}</span>${fotoHtml(x.nazwa)}<div><div class="product-name">${escapeHtml(x.nazwa)}</div><div class="zuz-bar"><span style="width:${(x.zl / mx * 100).toFixed(1)}%"></span></div></div></div></td>
+            <td class="n">${String(x.il).replace('.', ',')} ${escapeHtml(x.jedn)}<small>${x.pob} pobr.</small></td><td class="n"><b>${x.bezCeny ? '–' : zlote(x.zl)}</b></td><td class="n">${zm(x.il, b ? b.il : 0)}</td></tr>`; }).join('')}</tbody></table>`
+          : '<p class="text-muted mb-0">W tym miesiącu nikt nic nie pobrał z kiosku.</p>'}
+          ${A.bezCeny ? `<p class="text-muted small mt-3 mb-0">${A.bezCeny} poz. bez ceny w kartotece nie wchodzi do kwot.</p>` : ''}</div>
+        <div class="surface-card"><div class="zuz-h"><h3>Na ile starczy</h3><span class="text-muted">stan ÷ średnie zużycie z 30 dni</span></div>
+          <div class="zuz-starczy">${st.map(x => `<div class="zuz-st ${x.dni === Infinity ? 'brak' : kolor(x.dni)}"><div class="zuz-st-n">${fotoHtml(x.p.nazwa)}<div><div class="product-name">${escapeHtml(x.p.nazwa)}</div>
+            <small>na stanie ${String(liczba(x.p.stan)).replace('.', ',')} ${escapeHtml(x.p.jednostka || '')}${x.dzien ? ` · ok. ${(x.dzien * 7).toFixed(x.dzien * 7 < 10 ? 1 : 0).replace('.', ',')} na tydzień` : ''}${otwarteZam(x.p.id) ? ' · <i class="bi bi-truck"></i> zamówione' : ''}</small></div></div>
+            <div class="zuz-st-d"><b>${ileDni(x)}</b>${dataKonca(x) ? `<small>do ok. ${dataKonca(x)}</small>` : ''}</div></div>`).join('')}</div></div>
+      </div>
+      <div class="surface-card zuz-kto anim"><div class="zuz-h"><h3>Kto najwięcej pobiera</h3><span class="text-muted">${nazwaMies(wybrany)} · kliknij osobę, żeby zobaczyć jej produkty</span></div>${osobyHtml(wybrany, !B.l.length)}</div>
+      <p class="text-muted small mt-3">Dane z kiosku z ${new Date(ZUZ.czas).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}. Koszt = ilość × cena z kartoteki kiosku, USD po 4,00 zł, EUR po 4,30 zł. Cofnięte pobrania i zwroty są odjęte.</p>`;
+}
+
+function eksportZuzycia() {
+    if (!ZUZ.dane) return showToast('Dane z kiosku jeszcze się wczytują.', 'warning');
+    const k = el('zuzMiesiac').value || kluczMies(new Date()), A = liczMiesiac(k), B = new Map(liczMiesiac(poprzMies(k)).l.map(x => [x.id, x]));
+    const st = new Map((MAG ? MAG.pozycje : []).map(p => [String(p.id), starczy(p)]));
+    const num = v => String(Math.round(v * 100) / 100).replace('.', ',');
+    const w = [['Miesiąc', 'Produkt', 'Kategoria', 'Jednostka', 'Ilość', 'Pobrań', 'Cena', 'Waluta', 'Koszt zł', 'Ilość poprzedni miesiąc', 'Zmiana %', 'Na stanie', 'Starczy dni']];
+    [...A.l].sort((a, b) => b.zl - a.zl || b.il - a.il).forEach(x => { const b = B.get(x.id), s = st.get(x.id), p = x.p || {};
+        w.push([nazwaMies(k), x.nazwa, p.kategoria || '', x.jedn, num(x.il), x.pob, num(liczba(p.cena)), p.waluta || 'PLN', x.bezCeny ? '' : num(x.zl), b ? num(b.il) : 0,
+            b && b.il ? Math.round((x.il - b.il) / b.il * 100) : '', num(liczba(p.stan)), s && s.dni !== Infinity ? Math.floor(s.dni) : '']); });
+    w.push([], ['Razem', '', '', '', '', A.pob, '', '', num(A.zl)]);
+    const os = osobyMiesiac(k);
+    if (os.length) {
+        w.push([], ['Pracownicy – ' + nazwaMies(k)], ['Pracownik', 'Pobrań', 'Koszt zł', 'Koszt poprzedni miesiąc', 'Zmiana %', 'Produkt', 'Ilość', 'Jednostka', 'Koszt produktu zł']);
+        os.forEach(x => { const pz = x.przed ? x.przed.zl : 0;
+            [...x.l].sort((a, b) => b.zl - a.zl || b.il - a.il).forEach((y, i) => w.push(i ? ['', '', '', '', '', y.nazwa, num(y.il), y.jedn, y.bezCeny ? '' : num(y.zl)]
+                : [x.o, x.pob, num(x.zl), num(pz), pz ? Math.round((x.zl - pz) / pz * 100) : '', y.nazwa, num(y.il), y.jedn, y.bezCeny ? '' : num(y.zl)])); });
+    }
+    const pole = v => /[";\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + w.map(r => r.map(pole).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'zuzycie-kiosk-' + k + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
 /* ---------- spięcie ---------- */
 function policz(e, cel) {
     const z = Number(e.dataset.bylo || 0); e.dataset.bylo = cel;
@@ -560,6 +685,7 @@ function v3Widok(view) {
     if (view === 'quick') { rysujMagazyn(true); wczytajMagazyn(); }
     if (view === 'costs') rysujKoszty();
     if (view === 'limits') rysujLimity();
+    if (view === 'zuzycie') { rysujZuzycie(); wczytajZuzycie(); }
     if (view === 'orders') rysujTablice.animuj = true;
 }
 
@@ -581,6 +707,8 @@ document.addEventListener('change', e => {
 document.addEventListener('keydown', e => { if (e.key === 'Escape') zamknijDecyzje(); });
 el('quickSzukaj').addEventListener('input', function () { QZ.szukaj = this.value; rysujMagazyn(); });
 el('kosztyOkres').addEventListener('change', rysujKoszty);
+el('zuzMiesiac').addEventListener('change', () => { ZUZ.osoba = ''; rysujZuzycie(); });
+el('zuzBox').addEventListener('click', e => { const b = e.target.closest('[data-zuz-osoba]'); if (!b) return; ZUZ.osoba = ZUZ.osoba === b.dataset.zuzOsoba ? '' : b.dataset.zuzOsoba; rysujZuzycie(); });
 el('koszStrefa').addEventListener('change', rysujKoszyk);
 setInterval(() => { if (currentRole !== 'none' && !document.hidden && Date.now() - magCzas > 110000 && sesjaToken()) wczytajMagazyn(); }, 30000);
 el('limityBox').addEventListener('input', e => { const tr = e.target.closest('[data-lim]'); if (tr) { opiszLimit(tr); licznikLimitow(); } });
