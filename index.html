@@ -1096,7 +1096,7 @@
         }
 
     </style>
-    <link rel="stylesheet" href="v3.css?v=3.3.2">
+    <link rel="stylesheet" href="v3.css?v=3.4">
 </head>
 <body>
 
@@ -1220,6 +1220,9 @@
             </button>
             <button class="nav-action" id="nav-costs" onclick="switchAppView('costs', this)">
                 <i class="bi bi-bar-chart"></i><span>Koszty</span>
+            </button>
+            <button class="nav-action tylko-kier d-none-important" id="nav-zuzycie" onclick="switchAppView('zuzycie', this)">
+                <i class="bi bi-graph-down-arrow"></i><span>Zużycie</span>
             </button>
             <button class="nav-action tylko-zakupy" id="nav-limits" onclick="switchAppView('limits', this)">
                 <i class="bi bi-sliders"></i><span>Limity</span>
@@ -1462,6 +1465,18 @@
                         <button class="btn btn-primary py-3" id="koszWyslij" onclick="wyslijKoszyk()" disabled><i class="bi bi-send me-2"></i>Wyślij do akceptacji</button>
                     </aside>
                 </div>
+            </section>
+
+            <!-- ZUŻYCIE (kiosk) -->
+            <section id="view-zuzycie" class="app-view">
+                <div class="section-heading mb-4">
+                    <div><h2>Zużycie z kiosku</h2><p>Co, za ile i kto pobiera z magazynku. Widzi to tylko kierownik i zakupy.</p></div>
+                    <div class="zuz-akcje">
+                        <select id="zuzMiesiac" class="form-select" aria-label="Miesiąc"></select>
+                        <button class="btn btn-outline-secondary" id="zuzEksport" onclick="eksportZuzycia()"><i class="bi bi-file-earmark-spreadsheet me-2"></i>Eksport do Excela</button>
+                    </div>
+                </div>
+                <div id="zuzBox"><div class="surface-card p-4 text-muted">Wczytuję dane z kiosku…</div></div>
             </section>
 
             <!-- LIMITY -->
@@ -1814,6 +1829,7 @@
         'new-order': ['Nowe zapotrzebowanie', 'Przygotuj i wyślij nowe zgłoszenie zakupowe.'],
         quick: ['Magazyn', 'Produkty i stany prosto z kiosku.'],
         limits: ['Limity', 'Kiedy i ile zamówić automatycznie.'],
+        zuzycie: ['Zużycie', 'Wyniki z kiosku: ile schodzi i za ile.'],
         costs: ['Koszty', 'Na co i gdzie idą pieniądze.'],
         orders: ['Zamówienia', 'Przeglądaj i obsługuj proces zakupowy.']
     };
@@ -1959,7 +1975,7 @@
         currentView = view;
         document.querySelectorAll('.app-view').forEach(section => section.classList.remove('active'));
 
-        const id = view === 'dashboard' ? 'view-dashboard' : view === 'new-order' ? 'view-lider' : view === 'quick' ? 'view-quick' : view === 'costs' ? 'view-costs' : view === 'limits' ? 'view-limits' : 'view-table';
+        const id = view === 'dashboard' ? 'view-dashboard' : view === 'new-order' ? 'view-lider' : view === 'quick' ? 'view-quick' : view === 'costs' ? 'view-costs' : view === 'limits' ? 'view-limits' : view === 'zuzycie' ? 'view-zuzycie' : 'view-table';
         const target = document.getElementById(id);
         if (target) target.classList.add('active');
 
@@ -4323,6 +4339,6 @@ ${buildGeminiDataContext()}`;
     }
 
 </script>
-<script src="v3.js?v=3.3.2"></script>
+<script src="v3.js?v=3.4"></script>
 </body>
 </html>
